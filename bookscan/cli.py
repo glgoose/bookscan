@@ -1,5 +1,5 @@
 """bookscan build <book-dir>: spread JPEGs -> clean single-page PDF with OCR, page labels and outline."""
-import argparse, subprocess, sys, shutil, tomllib
+import argparse, os, subprocess, sys, shutil, tomllib
 from pathlib import Path
 
 import pikepdf
@@ -28,7 +28,7 @@ def set_labels(src, dst, start):
         pdf.save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)
 
 
-def build(book_dir, only=None):
+def build(book_dir, only=None, reprocess=False):
     book_dir = Path(book_dir).resolve()
     rf = book_dir / "recipe.toml"
     if not rf.is_file():
@@ -41,12 +41,18 @@ def build(book_dir, only=None):
     work = book_dir / "build"
     out, tif = work / "out", work / "tif"
     shutil.rmtree(tif, ignore_errors=True)
-    split(str(book_dir / sc["raw"]), str(out), rot=sc.get("rotation", 270), only=only)
+    rawdir = book_dir / sc["raw"]
+    stamp = (out / "pages.json")
+    newest_raw = max(p.stat().st_mtime for p in rawdir.glob("r-*.jpg"))
+    if only or not stamp.exists() or stamp.stat().st_mtime < newest_raw or reprocess:
+        split(str(rawdir), str(out), rot=sc.get("rotation", 270), only=only)
+    else:
+        print("split: reusing build/out (raw scans unchanged, --resplit to redo)", file=sys.stderr)
     assemble(str(out), str(tif), drop=sc.get("drop", []), scale=pf.get("scale", 1.0), bw_median=pf.get("bw_median", True))
     tifs = sorted(str(p) for p in tif.glob("*.tif"))
     raw, ocr, lab, final = (work / n for n in ("raw.pdf", "ocr.pdf", "labelled.pdf", "final.pdf"))
     run(["img2pdf", "--pillow-limit-break", *tifs, "-o", raw])
-    run(["ocrmypdf", "-l", b.get("lang", "nld"), "--output-type", "pdf", "--optimize", "3", "--jobs", "4",
+    run(["ocrmypdf", "-l", b.get("lang", "nld"), "--output-type", "pdf", "--optimize", "3", "--jobs", os.cpu_count(),
          "--title", b["title"], "--author", b["author"], "--subject", b["subject"], "--keywords", b["keywords"], raw, ocr])
     set_labels(ocr, lab, pf["label_start"])
     run(["pdftoc-add", lab, book_dir / pf["toc"], "-o", final])
@@ -59,10 +65,11 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     bp = sub.add_parser("build", help="build the PDF from <book-dir>/recipe.toml")
     bp.add_argument("book_dir")
+    bp.add_argument("--resplit", action="store_true", help="redo the split even when build/out is current")
     bp.add_argument("--only", help="comma list of spread indexes (debugging)")
     a = ap.parse_args()
     if a.cmd == "build":
-        build(a.book_dir, {int(x) for x in a.only.split(",")} if a.only else None)
+        build(a.book_dir, {int(x) for x in a.only.split(",")} if a.only else None, a.resplit)
 
 
 if __name__ == "__main__":

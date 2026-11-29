@@ -6,6 +6,7 @@
 import sys, json, os
 import numpy as np, cv2
 from PIL import Image
+from ._rules import speck_mask
 from concurrent.futures import ProcessPoolExecutor
 
 M = 90  # white margin around the text frame, px (300 dpi)
@@ -46,14 +47,6 @@ def build_refs(pages):
         refs[(sp, sd)] = [r["x0"] + dx, r["y0"] + dy]
     return refs, side_ref
 
-def speck_mask(ink, area, r, h):
-    d = cv2.dilate(ink, np.ones((1, 2*h+1), np.uint8)) if h else ink
-    d = cv2.dilate(d, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*r+1, 2*r+1)))
-    n, lab = cv2.connectedComponents(d, connectivity=8)
-    tot = np.bincount(lab[ink > 0], minlength=n)
-    bad = (tot > 0) & (tot < area); bad[0] = False
-    return bad[lab] & (ink > 0)
-
 def render(args):
     p, ref, cw, ch, out, K, bw_median = args
     g = cv2.imread(p["file"], 0)
@@ -83,7 +76,7 @@ def render(args):
     n, lab, st, _ = cv2.connectedComponentsWithStats(inv, connectivity=8)   # plus loose dots < 4 px anywhere
     bw = bw | np.isin(lab, np.nonzero(st[:, cv2.CC_STAT_AREA] < max(2, int(round(4*K))))[0])
     inv = (~bw).astype(np.uint8)
-    bw = bw | speck_mask(inv, int(80*K*K), max(1, int(round(25*K))), int(round(150*K)))
+    bw = bw | speck_mask(inv, int(80*K*K), max(1, int(round(25*K))), int(round(150*K)))[0]
     # count ink outside ref frame (would be clipped)
     clipped = 0
     if p["bbox"]:
