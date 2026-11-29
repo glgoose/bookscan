@@ -1,0 +1,18 @@
+# Rummens, Wat een theater! (Pelckmans Pro, 2016). Paths are relative to this file.
+[book]
+title    = "Wat een theater! Politiek in tijden van populisme en technocratie"
+author   = "Stefan Rummens"
+subject  = "Pelckmans Pro, 2016. ISBN 9789463370240"
+keywords = "democratie, populisme, technocratie, politieke filosofie"
+lang     = "nld"
+
+[scan]
+raw      = "raw"        # r-*.jpg, one spread per file
+rotation = 270          # degrees clockwise applied on load
+drop     = ["p000a", "p126b"]   # pages to skip (blank cover back, blank last page)
+
+[pdf]
+label_start = 3         # decimal page labels start at 3 on the first labelled page
+toc         = "toc.tsv"
+scale       = 1.0       # 1.0 = 300 dpi
+bw_median   = true      # 3x3 median on the 1-bit page (smaller JBIG2)

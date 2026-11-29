@@ -1,0 +1,4 @@
+books/*/raw/
+books/*/build/
+__pycache__/
+.venv/
