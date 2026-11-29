@@ -35,14 +35,14 @@ def digest(*parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
-def build(book_dir, only=None, reprocess=False, reframe=False):
+def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_run=False):
     book_dir = Path(book_dir).resolve()
     rf = book_dir / "recipe.toml"
     if not rf.is_file():
         error(f"no recipe.toml in {book_dir}")
     r = tomllib.loads(rf.read_text())
     b, sc, pf = r["book"], r["scan"], r["pdf"]
-    for tool in ("img2pdf", "ocrmypdf", "pdftoc-add", "jbig2", "jbig2dec"):
+    for tool in ("img2pdf", "ocrmypdf", "pdftoc-add", "jbig2", "jbig2dec", *(["zotero-replace-pdf"] if zotero else [])):
         if not shutil.which(tool):
             error(f"{tool} not found on PATH")
     work = book_dir / "build"
@@ -87,6 +87,8 @@ def build(book_dir, only=None, reprocess=False, reframe=False):
     if flagged:
         print(f"WARNING: pen residue on pages {flagged}", file=sys.stderr)
     print(final)
+    if zotero:
+        run((["zotero-replace-pdf"] + (["--dry-run"] if dry_run else []) + [zotero, final]))
     return final
 
 
@@ -101,6 +103,8 @@ def main():
     bp.add_argument("book_dir")
     bp.add_argument("--resplit", action="store_true", help="redo the split even when build/out is current")
     bp.add_argument("--reframe", action="store_true", help="recompute frames.json (page geometry) and re-run OCR")
+    bp.add_argument("--zotero", metavar="ATT_KEY", help="replace this Zotero PDF attachment by the result (annotations kept)")
+    bp.add_argument("--dry-run", action="store_true", help="with --zotero: only show what zotero-replace-pdf would do")
     bp.add_argument("--only", help="comma list of spread indexes to re-split and re-image (needs a previous build)")
     a = ap.parse_args()
     if a.cmd == "check":
@@ -108,7 +112,7 @@ def main():
         acceptance(a.pdf, a.report_dir or str(Path(a.pdf).resolve().parent), short=a.short)
         return
     if a.cmd == "build":
-        build(a.book_dir, {int(x) for x in a.only.split(",")} if a.only else None, a.resplit, a.reframe)
+        build(a.book_dir, {int(x) for x in a.only.split(",")} if a.only else None, a.resplit, a.reframe, a.zotero, a.dry_run)
 
 
 if __name__ == "__main__":
