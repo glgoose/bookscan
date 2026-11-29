@@ -1,5 +1,5 @@
 """bookscan build <book-dir>: spread JPEGs -> clean single-page PDF with OCR, page labels and outline."""
-import argparse, hashlib, json, os, subprocess, sys, shutil, tomllib
+import argparse, hashlib, json, os, subprocess, sys, shutil, tomllib, urllib.request
 from pathlib import Path
 
 import pikepdf
@@ -29,6 +29,31 @@ def set_labels(src, dst, start):
     with pikepdf.open(src) as pdf:
         pdf.Root.PageLabels = Dictionary(Nums=Array([0, Dictionary(S=Name.D, St=start)]))
         pdf.save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)
+
+
+# tessdata_best, measured 2026-11-29 (tests/ocr): better on small marks, equal on body text. Oversampling and
+# upscaling fix more small marks but add 13-15 spelling errors per 10k words of body text, so they are not used.
+BEST_URL = "https://github.com/tesseract-ocr/tessdata_best/raw/main/{}.traineddata"
+
+
+def best_tessdata(langs):
+    """A tessdata dir with the tessdata_best models for `langs` (downloaded once to ~/.cache/bookscan) next to
+    tesseract's own configs, which ocrmypdf needs in the same TESSDATA_PREFIX."""
+    d = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "bookscan" / "tessdata_best"
+    d.mkdir(parents=True, exist_ok=True)
+    out = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True).stdout
+    stock = Path(out.split('"')[1]).resolve()
+    for sub in ("configs", "tessconfigs", "pdf.ttf"):
+        if not (d / sub).exists():
+            src = (stock / sub).resolve()
+            shutil.copytree(src, d / sub) if src.is_dir() else shutil.copy(src, d / sub)
+    for lang in (*langs.split("+"), "osd"):
+        f = d / f"{lang}.traineddata"
+        if not f.exists():
+            print(f"downloading tessdata_best {lang}", file=sys.stderr, flush=True)
+            urllib.request.urlretrieve(BEST_URL.format(lang), f.with_suffix(".part"))
+            f.with_suffix(".part").rename(f)
+    return d
 
 
 def digest(*parts):
@@ -63,7 +88,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
                                 align=pf.get("align", {}), only=only, frames_path=str(frames), reframe=reframe)
     tifs = sorted(str(p) for p in tif.glob("*.tif"))
     # OCR is valid for one frame geometry and one set of OCR inputs (language, metadata)
-    ocr_key = digest(frames.read_text(), b)
+    ocr_key = digest(frames.read_text(), b, "tessdata_best")
     state = json.loads(state_f.read_text()) if state_f.exists() else {}
     if locked and ocr.exists() and state.get("ocr") == ocr_key:
         nums = {int(Path(t).stem) for t in rendered}
@@ -75,6 +100,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
         if only:
             error("--only needs a previous full build with OCR (build/ocr.pdf for the current frames)")
         run(["img2pdf", "--pillow-limit-break", *tifs, "-o", raw])
+        os.environ["TESSDATA_PREFIX"] = str(best_tessdata(b.get("lang", "nld")))
         run(["ocrmypdf", "-l", b.get("lang", "nld"), "--output-type", "pdf", "--optimize", "3", "--jobs", os.cpu_count(),
              "--title", b["title"], "--author", b["author"], "--subject", b["subject"], "--keywords", b["keywords"], raw, ocr])
         raw.unlink()

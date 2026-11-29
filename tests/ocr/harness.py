@@ -6,8 +6,11 @@ from PIL import Image
 
 BEST = {"TESSDATA_PREFIX": os.path.expanduser(os.environ.get("TDBEST", "~/tdbest"))}
 UP = {"up2": 2, "best_up2": 2, "up3": 3}
-ENV = {"best": BEST, "best_up2": BEST}
+ENV = {"best": BEST, "best_up2": BEST, "best_os600": BEST, "best_os900": BEST, "best_os1200": BEST}
 VARIANTS = {
+    "best_os600": ["--oversample", "600"],
+    "best_os900": ["--oversample", "900"],
+    "best_os1200": ["--oversample", "1200"],
     "best": [],
     "up2": [],
     "best_up2": [],
