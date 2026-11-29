@@ -83,9 +83,58 @@ def render(args):
         b = p["bbox"]; clipped = max(0, x0 - b[0]) + max(0, b[2] - x1) + max(0, y0 - b[1]) + max(0, b[3] - y1)
     im = Image.fromarray(bw.astype(np.uint8) * 255).convert("1")
     im.save(out, compression="group4", dpi=(dpi, dpi))
-    return out, clipped
+    cols = np.nonzero((~bw).any(axis=0))[0]
+    return out, clipped, (int(cols[0]), int(cols[-1]) + 1) if len(cols) else None
 
-def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=()):
+BODY_SHIFT = [0]
+BODY_FRAC = 0.97   # ink at least this fraction of the body width: a body page, shifted with the body block
+NEAR_FRAC = 0.85   # ...between this and BODY_FRAC: a near-full page (contents), centred on its own ink
+HUG_FRAC = 0.1     # narrower pages whose left or right ink edge lies within this fraction of the body width from
+                   # the body's edge are flush with it (title flush right, dedication and colophon flush left)
+
+
+def centre_shifts(pages, cw, align):
+    """Horizontal shift per TIFF so the median body block sits centred on the canvas. Narrow pages that are flush
+    with a body edge stay flush with it after the shift, near-full pages and other narrow pages centre their own ink.
+    `align` maps a 1-based page number to "left", "right", "centre" or "body" and overrides the rule."""
+    ext = {o: e for o, e in pages if e}
+    w0 = float(np.median([r - l for l, r in ext.values()]))
+    body = [e for e in ext.values() if e[1] - e[0] >= 0.9 * w0]
+    mw = float(np.median([r - l for l, r in body])); bl = float(np.median([l for l, _ in body]))
+    s0 = int(round((cw - mw) / 2 - bl)); BODY_SHIFT[0] = s0
+    out, odd = {}, []
+    for o, _ in pages:
+        e = ext.get(o)
+        if not e: out[o] = 0; continue
+        l, r = e; n = int(os.path.basename(o)[:3])
+        how = align.get(str(n))
+        if how is None:
+            w = r - l
+            if w >= BODY_FRAC * mw: how = "body"
+            elif w >= NEAR_FRAC * mw: how = "centre"
+            elif abs(r - (bl + mw)) <= HUG_FRAC * mw: how = "right"
+            elif abs(l - bl) <= HUG_FRAC * mw: how = "left"
+            else: how = "centre"
+        if how != "body": odd.append(f"{n}:{how}")
+        out[o] = {"body": s0, "centre": int(round(cw / 2 - (l + r) / 2)),
+                  "right": int(round(bl + mw + s0 - r)), "left": int(round(bl + s0 - l))}[how]
+        out[o] = max(-l, min(cw - r, out[o]))
+    print(f"non-body pages: {', '.join(odd)}", file=sys.stderr)
+    return out
+
+
+def apply_shift(args):
+    path, dx, ext = args
+    im = Image.open(path); dpi = im.info.get("dpi", (300, 300))
+    a = np.array(im.convert("L")) > 127
+    out = np.ones_like(a)
+    if dx >= 0: out[:, dx:] = a[:, :a.shape[1] - dx]
+    else: out[:, :dx] = a[:, -dx:]
+    Image.fromarray(out.astype(np.uint8) * 255).convert("1").save(path, compression="group4", dpi=dpi)
+    return None
+
+
+def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre=True, align=None):
     """Uniform 1-bit G4 TIFFs in reading order; returns the list of TIFF paths."""
     pages = json.load(open(outdir + "/pages.json"))
     drop = set(drop)
@@ -106,6 +155,12 @@ def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=()):
         for k, r in enumerate(ex.map(render, jobs, chunksize=4), 1):
             res.append(r)
             if k % 25 == 0 or k == len(jobs): print(f"{k}/{len(jobs)}", file=sys.stderr, flush=True)
-    bad = [(os.path.basename(o), c) for o, c in res if c > 30]
+    if centre:
+        shifts = centre_shifts([(o, ext) for o, _, ext in res], cw, align or {})
+        with ProcessPoolExecutor() as ex:
+            lost = [x for x in ex.map(apply_shift, [(o, shifts[o], ext) for o, _, ext in res if shifts[o]], chunksize=4) if x]
+        if lost: print(f"shift clipped ink on {len(lost)} pages: {lost[:10]}", file=sys.stderr)
+        print("shifts (px): " + ", ".join(f"{int(os.path.basename(o)[:3])}:{v:+d}" for o, v in shifts.items() if v != BODY_SHIFT[0]) + f"; body {BODY_SHIFT[0]:+d}", file=sys.stderr)
+    bad = [(os.path.basename(o), c) for o, c, _ in res if c > 30]
     print(f"canvas {cw}x{ch}, {len(jobs)} pages, {len(bad)} pages with (>30px) ink outside frame: {bad[:20]}", file=sys.stderr)
-    return [o for o, _ in res]
+    return [o for o, _, _ in res]

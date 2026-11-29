@@ -48,7 +48,8 @@ def build(book_dir, only=None, reprocess=False):
         split(str(rawdir), str(out), rot=sc.get("rotation", 270), only=only)
     else:
         print("split: reusing build/out (raw scans unchanged, --resplit to redo)", file=sys.stderr)
-    assemble(str(out), str(tif), drop=sc.get("drop", []), scale=pf.get("scale", 1.0), bw_median=pf.get("bw_median", True))
+    assemble(str(out), str(tif), drop=sc.get("drop", []), scale=pf.get("scale", 1.0), bw_median=pf.get("bw_median", True),
+             centre=pf.get("centre", True), align=pf.get("align", {}))
     tifs = sorted(str(p) for p in tif.glob("*.tif"))
     raw, ocr, lab, final = (work / n for n in ("raw.pdf", "ocr.pdf", "labelled.pdf", "final.pdf"))
     run(["img2pdf", "--pillow-limit-break", *tifs, "-o", raw])

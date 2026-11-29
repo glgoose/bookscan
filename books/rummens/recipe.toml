@@ -16,3 +16,5 @@ label_start = 3         # decimal page labels start at 3 on the first labelled p
 toc         = "toc.tsv"
 scale       = 1.0       # 1.0 = 300 dpi
 bw_median   = true      # 3x3 median on the 1-bit page (smaller JBIG2)
+centre      = true      # centre the median body block; narrow pages keep the side they hug
+# [pdf.align]           # per-page override (1-based): "left", "right", "centre", "body"
