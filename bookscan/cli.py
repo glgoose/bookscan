@@ -82,6 +82,10 @@ def build(book_dir, only=None, reprocess=False, reframe=False):
     set_labels(ocr, lab, pf["label_start"])
     run(["pdftoc-add", lab, book_dir / pf["toc"], "-o", final])
     lab.unlink()
+    from .check import acceptance
+    flagged, _ = acceptance(str(final), str(work))
+    if flagged:
+        print(f"WARNING: pen residue on pages {flagged}", file=sys.stderr)
     print(final)
     return final
 
@@ -89,12 +93,20 @@ def build(book_dir, only=None, reprocess=False, reframe=False):
 def main():
     ap = argparse.ArgumentParser(prog="bookscan")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    cp = sub.add_parser("check", help="acceptance check on a PDF: pen residue per page (0.5 inch; --short adds a 0.2 inch run)")
+    cp.add_argument("pdf")
+    cp.add_argument("--short", action="store_true", help="also run the 0.2 inch short-residue check (noisy on Rummens: 13 pages)")
+    cp.add_argument("--report-dir", default=None, help="where the contact sheet goes (default: next to the PDF)")
     bp = sub.add_parser("build", help="build the PDF from <book-dir>/recipe.toml")
     bp.add_argument("book_dir")
     bp.add_argument("--resplit", action="store_true", help="redo the split even when build/out is current")
     bp.add_argument("--reframe", action="store_true", help="recompute frames.json (page geometry) and re-run OCR")
     bp.add_argument("--only", help="comma list of spread indexes to re-split and re-image (needs a previous build)")
     a = ap.parse_args()
+    if a.cmd == "check":
+        from .check import acceptance
+        acceptance(a.pdf, a.report_dir or str(Path(a.pdf).resolve().parent), short=a.short)
+        return
     if a.cmd == "build":
         build(a.book_dir, {int(x) for x in a.only.split(",")} if a.only else None, a.resplit, a.reframe)
 
