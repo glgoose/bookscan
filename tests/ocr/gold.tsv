@@ -1,0 +1,552 @@
+# gold transcription, Rummens build/tif (PDF page numbers). Two independent blind reads of line strips (sonnet, opus),
+# A/B disagreements and doubtful lines adjudicated on crops 2026-11-30 (tests/ocr/ADJUDICATION.md).
+page	strip	line	y0	y1	text
+3	p003s01	1	563	624	Inhoud
+3	p003s01	2	873	911	INLEIDING | Democratie in crisis 7
+3	p003s01	3	1003	1044	HOOFDSTUK 1 | De parlementaire democratie 29
+3	p003s01	4	1083	1127	1. Vrijheid als democratisch project 31
+3	p003s01	5	1141	1185	2. De lege plaats van de macht 40
+3	p003s02	1	1199	1244	3. Onze parlementaire geschiedenis 44
+3	p003s02	2	1306	1348	HOOFDSTUK 2 | De mediatisering van de politiek 57
+3	p003s02	3	1387	1426	1. De media als zondebok 57
+3	p003s02	4	1445	1489	2. Het belang van een zichtbare enscenering 67
+3	p003s02	5	1504	1547	3. Loting als alternatief? 81
+3	p003s03	1	1611	1649	HOOFDSTUK 3 | Technocraten aan de macht 91
+3	p003s03	2	1691	1735	1. De globalisering van het economisch systeem 94
+3	p003s03	3	1749	1793	2. Gedepolitiseerde bestuursnetwerken 111
+3	p003s03	4	1808	1852	3. De neoliberale ideologie 119
+3	p003s03	5	1915	1957	HOOFDSTUK 4 | Populisme versus democratie 133
+3	p003s04	1	1996	2039	1. Populisme als politieke stijl 134
+3	p003s04	2	2054	2097	2. Populisme als ideologie 143
+3	p003s04	3	2112	2152	3. De weerbare democratie 154
+43	p043s01	1	89	113	DE PARLEMENTAIRE DEMOCRATIE
+43	p043s01	2	245	291	vormen en maakt deze vrijheid en de verdeeldheid die er onvermijde-
+43	p043s01	3	304	349	lijk uit volgt ook meteen politiek hanteerbaar.
+43	p043s01	4	362	408	Vooraleer we in het volgende hoofdstuk verder ingaan op de kwali-
+43	p043s01	5	421	466	teiten van de representatieve democratie, is het nuttig om langer stil te
+43	p043s02	1	479	524	staan bij de meer concrete manier waarop ze functioneert. Voor een
+43	p043s02	2	537	583	bijzonder verhelderende historische analyse van de gedaantes die de
+43	p043s02	3	596	641	parlementaire politiek in West-Europa de voorbije tweehonderd jaar
+43	p043s02	4	654	700	heeft aangenomen, kunnen we terecht bij de Franse politicoloog Ber-
+43	p043s02	5	712	757	nard Manin. In zijn Principes du gouvernement représentatif maakt hij
+43	p043s03	1	771	804	een onderscheid tussen drie historische fases.5 De eerste is die van het
+43	p043s03	2	829	874	parlementarisme van de negentiende eeuw, waarin de verkozenen van
+43	p043s03	3	887	933	het volk doorgaans behoren tot de notabelen van het land en relatief
+43	p043s03	4	946	991	autonoom kunnen opereren. De twee fase is die van de partijdemocra-
+43	p043s03	5	1004	1050	tie. Deze begint rond het einde van de negentiende eeuw en wordt ge-
+43	p043s04	1	1062	1108	kenmerkt door een strijd tussen goed georganiseerde en maatschap-
+43	p043s04	2	1121	1166	pelijk sterk ingebedde massapartijen. De derde en huidige fase is die
+43	p043s04	3	1179	1225	van de mediademocratie. Vanaf de jaren tachtig van de twintigste eeuw
+43	p043s04	4	1237	1283	begint de dominantie van de traditionele partijen te tanen en wordt
+43	p043s04	5	1296	1341	het politieke spel meer en meer gedomineerd door charismatische lei-
+43	p043s05	1	1354	1399	dersfiguren die goed kunnen scoren in het gemediatiseerde publieke
+43	p043s05	2	1413	1446	debat.
+43	p043s05	3	1587	1632	Het parlementarisme
+43	p043s05	4	1704	1750	In de negentiende eeuw neemt de nog prille representatieve democra-
+43	p043s05	5	1763	1808	tie de vorm aan van het parlementarisme. In die tijd worden volksverte-
+43	p043s06	1	1821	1866	genwoordigers niet gekozen op basis van hun ideologisch profiel, maar
+43	p043s06	2	1879	1924	wel op basis van het persoonlijke vertrouwen dat de kiezers in hen stel-
+43	p043s06	3	1938	1983	len. Typisch gaat het om notabelen die in hun plaatselijke gemeen-
+43	p043s06	4	1996	2042	schap een zekere bekendheid en een zeker aanzien genieten. Aange-
+43	p043s06	5	2054	2100	zien het aantal kiesgerechtigden omwille van het cijnskiesrecht erg
+43	p043s07	1	2113	2157	beperkt is, hebben vele kiezers een persoonlijke band met hun volks-
+43	p043s07	2	2171	2216	vertegenwoordiger en vertrouwen zij erop dat hij in het parlement de
+43	p043s07	3	2230	2275	belangen van de eigen lokale gemeenschap zal behartigen.
+66	p066s01	1	86	111	WAT EEN THEATER!
+66	p066s01	2	243	289	Naast de kwaliteit van de besluitvorming zelf is het ten tweede ook
+66	p066s01	3	302	348	van groot belang dat burgers zich in voldoende mate kunnen identifice-
+66	p066s01	4	360	406	ren met het politieke proces en de resultaten ervan. Zoals gezegd moet
+66	p066s01	5	419	464	politieke macht vanop afstand kunnen werken en moeten burgers dus
+66	p066s02	1	477	522	bereid zijn om de legitimiteit van de besluitvorming te erkennen en
+66	p066s02	2	535	581	zich neer te leggen bij de genomen beslissingen. Wanneer het misloopt
+66	p066s02	3	593	638	met die identificatie en mensen zich afkeren van de politiek, kan dat de
+66	p066s02	4	652	698	samenhorigheid van de samenleving en uiteindelijk zelfs het draagvlak
+66	p066s02	5	710	756	voor het democratisch regime zelf ondermijnen.
+66	p066s03	1	769	814	Mijns inziens heeft de gemediatiseerde parlementaire politiek een
+66	p066s03	2	827	872	uniek potentieel om deze twee doelstellingen - kwaliteitsvolle beslis-
+66	p066s03	3	885	931	singen en politieke identificatie - waar te maken. De via de media
+66	p066s03	4	944	989	geënsceneerde strijd op het politieke toneel kan het ankerpunt vor-
+66	p066s03	5	1002	1048	men voor een breed publiek debat over de inhoud van het algemeen
+66	p066s04	1	1060	1106	belang, waarbij alle mogelijk relevante belangen en problemen een
+66	p066s04	2	1119	1165	kans krijgen om gehoord te worden. De dynamiek tussen meerderheid
+66	p066s04	3	1177	1223	en oppositie biedt tegelijkertijd mogelijkheden tot politieke identifica-
+66	p066s04	4	1236	1269	tie die ontbreken in andere vormen van democratie.
+66	p066s04	5	1411	1444	Deliberatieve democratie
+66	p066s05	1	1527	1573	Om de belangrijke democratische rol van de media te verduidelijken,
+66	p066s05	2	1585	1631	zoomen we in op het idee van een deliberatieve democratie. Dit concept
+66	p066s05	3	1644	1689	speelt sinds ruim vijfentwintig jaar een prominente rol in de politiek-
+66	p066s05	4	1702	1747	filosofische discussies over de kwaliteit van ons democratisch proces.
+66	p066s05	5	1761	1807	Het idee houdt in dat democratische beslissingen idealiter het resul-
+66	p066s06	1	1819	1863	taat zouden moeten zijn van een redelijke deliberatie tussen alle be-
+66	p066s06	2	1877	1923	trokken burgers. Daarbij moeten de beste argumenten die in de discus-
+66	p066s06	3	1936	1981	sie naar boven komen, uiteindelijk ook de doorslag geven. Het concept
+66	p066s06	4	1994	2040	van een deliberatieve democratie is de laatste jaren ook doorgedron-
+66	p066s06	5	2052	2098	gen tot het bredere publieke debat. Dat hebben we vooral te danken
+66	p066s07	1	2111	2156	aan de G1000, de 'burgertop' die in november 2011 georganiseerd werd
+66	p066s07	2	2169	2214	door onder anderen David Van Reybrouck. Bij dit deliberatieve expe-
+66	p066s07	3	2227	2273	riment kwamen uiteindelijk ongeveer zevenhonderd willekeurig gese-
+102	p102s01	1	85	110	WAT EEN THEATER!
+102	p102s01	2	243	288	neer die investeerders vinden dat nieuwe regelgeving hun winsten
+102	p102s01	3	301	347	ondermijnt. De perverse logica waarmee dit mechanisme ideologisch
+102	p102s01	4	359	406	gelegitimeerd wordt, is dat nieuwe regelgeving zogezegd een indirecte
+102	p102s01	5	418	464	vorm van 'onteigening' zou inhouden, die door de overheid financieel
+102	p102s02	1	476	522	gecompenseerd moet worden.
+102	p102s02	2	534	579	Internationale investeerders hebben het mechanisme de voorbije
+102	p102s02	3	593	638	jaren vaak met succes ingezet om schadevergoeding te eisen ter com-
+102	p102s02	4	651	697	pensatie van nationale regelingen en beslissingen op het vlak van bij-
+102	p102s02	5	709	756	voorbeeld gezondheid, milieu, watervoorziening of de regulering van
+102	p102s03	1	768	814	het bank- en verzekeringswezen. Het aantal betwistingen op basis van
+102	p102s03	2	826	872	het ISDS-mechanisme gaat de voorbije jaren bovendien in exponenti-
+102	p102s03	3	885	931	eel stijgende lijn. Een aantal zaken zorgt daarbij terecht voor heel wat
+102	p102s03	4	943	989	beroering. Zo is er de zaak van tabaksproducent Philip Morris, die
+102	p102s03	5	1002	1047	twee miljard dollar eist van de Uruguayaanse regering omwille van
+102	p102s04	1	1060	1106	nieuwe regels over de gezondheidswaarschuwingen op sigarettenpak-
+102	p102s04	2	1118	1164	jes. Een andere controversiële zaak is die van het Zweedse energiebe-
+102	p102s04	3	1176	1222	drijf Vattenfall, dat 3,7 miljard euro schadevergoeding eist van de
+102	p102s04	4	1235	1281	Duitse regering naar aanleiding van haar beslissing om met kernener-
+102	p102s04	5	1293	1340	gie te stoppen. Een laatste voorbeeld is de zaak van het Amerikaanse
+102	p102s05	1	1351	1397	oliebedrijf Lone Pine Resources dat 241 miljoen dollar vraagt aan de
+102	p102s05	2	1410	1455	Canadese overheid naar aanleiding van een tijdelijke ban op het ge-
+102	p102s05	3	1468	1514	bruik van fracking, een relatief nieuwe maar om ecologische redenen
+102	p102s05	4	1527	1573	gecontesteerde methode om olie uit de ondergrond te halen.
+102	p102s05	5	1585	1630	Het probleem met het ISDS-mechanisme is dat het de macht van
+102	p102s06	1	1643	1688	buitenlandse investeerders tegenover de staat op buitensporige wijze
+102	p102s06	2	1702	1747	vergroot. De redenering is dat investeerders al 'eigenaar' zijn van hun
+102	p102s06	3	1760	1806	toekomstige en dus nog virtuele winsten en dat nieuwe regelgeving die
+102	p102s06	4	1818	1863	die winsten aantast, door de overheid gecompenseerd zou moeten
+102	p102s06	5	1876	1922	worden. Deze redenering zet de wereld op zijn kop en maakt de poli-
+102	p102s07	1	1935	1981	tiek ondergeschikt aan de economie. Het gevaar is daarbij zeer reëel
+102	p102s07	2	1993	2039	dat de politiek het enkel en alleen al uit angst voor mogelijke betwis-
+102	p102s07	3	2051	2097	tingen en schadeclaims niet langer zal aandurven om de door de bevol-
+102	p102s07	4	2110	2156	king gevraagde sociale of ecologische maatregelen door te voeren.
+102	p102s07	5	2169	2214	In een discussie naar aanleiding van de ISDS-clausule in het Noord-
+102	p102s08	1	2223	2273	Amerikaanse Vrijhandelsverdrag (NAFTA) waarschuwde William Grei-
+117	p117s01	1	87	112	TECHNOCRATEN AAN DE MACHT
+117	p117s01	2	242	287	3. De neoliberale ideologie
+117	p117s01	3	361	407	Het is geen toeval dat de opkomst van de technocratische bestuursnet-
+117	p117s01	4	419	466	werken in de loop van de tijd samenvalt met de globalisering van de
+117	p117s01	5	478	524	economie. Op het supranationale niveau bestaat er geen traditioneel
+117	p117s02	1	537	583	politiek systeem met parlement en regering. De uitbouw van de mon-
+117	p117s02	2	595	640	diale economie is daarom van meet af aan gebeurd op basis van instel-
+117	p117s02	3	654	699	lingen en structuren met een uitgesproken governance-karakter. We
+117	p117s02	4	711	757	spreken nooit over global government, maar wel over global governance.
+117	p117s02	5	770	815	Ook in Europa spreken we niet over European government, maar wel
+117	p117s03	1	828	874	over European governance. De ontwikkelingen op het Europese en
+117	p117s03	2	886	933	mondiale niveau hebben vervolgens ongetwijfeld bijgedragen aan het
+117	p117s03	3	941	990	succes van het ideaal van 'goed bestuur' (good governance) en zo ook
+117	p117s03	4	1003	1048	aan de ontwikkeling van de technocratie op het nationale niveau.
+117	p117s03	5	1061	1108	Om een volledig beeld te krijgen van de nauwe samenhang tussen
+117	p117s04	1	1120	1166	globalisering en technocratie, moeten we nog een derde ontwikkeling
+117	p117s04	2	1178	1224	in rekening brengen. Ook de opkomst van het neoliberalisme valt im-
+117	p117s04	3	1236	1281	mers in de tijd samen met die eerste twee evoluties. Het neoliberalisme
+117	p117s04	4	1295	1341	is een ideologie die de vrije markt beschouwt als het hoogste maat-
+117	p117s04	5	1353	1399	schappelijke goed en die ervan uitgaat dat 'meer vrije markt' een oplos-
+117	p117s05	1	1412	1457	sing biedt voor al onze problemen. Dat betekent bijvoorbeeld dat ook
+117	p117s05	2	1470	1516	sociale en ecologische waarden automatisch gerealiseerd worden zo-
+117	p117s05	3	1529	1574	dra we de vrije markt maar radicaal genoeg en zonder terughoudend-
+117	p117s05	4	1587	1632	heid de vrije baan geven: trickle down-effecten zorgen voor een ver-
+117	p117s05	5	1645	1691	spreiding van de welvaart en een radicale privatisering van de natuur-
+117	p117s06	1	1704	1749	lijke rijkdommen zorgt ervoor dat de eigenaars die rijkdommen goed
+117	p117s06	2	1762	1795	zullen beheren.
+117	p117s06	3	1820	1866	Dat de globalisering van de economie in de jaren tachtig en negen-
+117	p117s06	4	1879	1924	tig geïnstitutionaliseerd werd op basis van neoliberale principes, is
+117	p117s06	5	1937	1983	welbekend en is ook goed gedocumenteerd. Ik verwijs hiervoor graag
+117	p117s07	1	1996	2041	naar het al genoemde werk van John Vandaele, Het recht van de rijkste,
+117	p117s07	2	2054	2099	of naar het boek van Susan George, Another world is possible if...  Om
+117	p117s07	3	2112	2158	daarnaast ook de samenhang tussen de opkomst van de technocrati-
+117	p117s07	4	2171	2216	sche bestuursnetwerken en het neoliberalisme te begrijpen, is het nut-
+117	p117s07	5	2229	2274	tig om eerst terug te keren naar Jürgen Habermas' oorspronkelijke ana-
+126	p126s01	1	86	111	WAT EEN THEATER!
+126	p126s01	2	243	291	De vermarkting van de samenleving heeft gevolgen voor de toegan-
+126	p126s01	3	300	349	kelijkheid van publieke goederen voor de sociaal zwakkeren. In Engeland
+126	p126s01	4	359	406	wordt het hoger onderwijs bijvoorbeeld steeds meer geprivatiseerd en
+126	p126s01	5	418	466	ook in Nederland worden voor het hoger onderwijs tegenwoordig
+126	p126s02	1	476	524	'marktconforme' en dus zeer hoge inschrijvingsgelden gevraagd. Deze
+126	p126s02	2	534	580	ontwikkeling ondermijnt uiteraard de kansen van de sociaal zwakke-
+126	p126s02	3	593	626	ren om verder te studeren.
+126	p126s02	4	651	699	Een bijkomend effect van de privatisering van publieke goederen,
+126	p126s02	5	709	755	is dat private investeerders alleen geïnteresseerd zijn in de lucratieve
+126	p126s03	1	767	815	stukken van de taart. Bij de privatisering van het publiek transport is
+126	p126s03	2	826	872	het typisch zo dat alleen de rendabele lijnen voor investeerders aan-
+126	p126s03	3	884	931	trekkelijk zijn en dat de verlieslatende lijnen daarom moeten verdwij-
+126	p126s03	4	942	991	nen of alsnog door de overheid gesubsidieerd moeten worden. Derge-
+126	p126s03	5	1001	1049	lijke operaties monden daarom vaak uit in een privatisering van de win-
+126	p126s04	1	1059	1106	sten en een socialisering van de verliezen. Een dergelijk fenomeen hebben
+126	p126s04	2	1118	1164	we overigens ook meegemaakt bij de bankencrisis, waarbij banken die
+126	p126s04	3	1176	1224	jarenlange grote winsten hadden opgetekend uiteindelijk met behulp
+126	p126s04	4	1234	1281	van belastinggeld gered moesten worden. Ook het feit dat de pensioen-
+126	p126s04	5	1292	1339	fondsen in economisch bloeiende tijden de winst opstrijken, maar in
+126	p126s05	1	1351	1395	tijden van economische crisis de beloofde rendementen niet kunnen
+126	p126s05	2	1409	1455	uitbetalen, illustreert hetzelfde perverse mechanisme.
+126	p126s05	3	1468	1513	Een ander zorgwekkend fenomeen is de toenemende individualise-
+126	p126s05	4	1526	1570	ring van de sociale risico's. In een neoliberaal denkkader, waarin mensen
+126	p126s05	5	1584	1631	gezien worden als de ondernemers van hun eigen leven, worden men-
+126	p126s06	1	1643	1689	sen individueel verantwoordelijk gesteld voor alles wat hen overkomt.
+126	p126s06	2	1701	1747	Volgens de Bulgaarse politicologe Albena Azmanova vormt het idee
+126	p126s06	3	1756	1804	van zelfredzaamheid (self-reliance) dan ook een van de kernwaarden in
+126	p126s06	4	1817	1851	het neoliberale sociale contract.
+126	p126s06	5	1934	1980	Op alle bestuursniveaus hebben de publieke autoriteiten steeds
+126	p126s07	1	1994	2041	grotere inspanningen geleverd om de marktefficiëntie te vergro-
+126	p126s07	2	2052	2097	ten in naam van onze mondiale competitiviteit, met een drama-
+126	p126s07	3	2109	2157	tische toename van de sociale risico's tot gevolg. Diezelfde pu-
+126	p126s07	4	2167	2215	blieke autoriteiten weigeren echter nog langer de verantwoor-
+126	p126s07	5	2226	2273	delijkheid te dragen voor de risico's die zo ontstaan zijn. (...)
+157	p157s01	1	86	111	POPULISME VERSUS DEMOCRATIE
+157	p157s01	2	244	289	opereren, maar zich beginnen te organiseren in groep om hun extre-
+157	p157s01	3	302	348	mistische gedachtegoed te verspreiden, dan zetten we al een stap dich-
+157	p157s01	4	361	405	ter naar de kern van het democratisch systeem. Daarom mag en moet
+157	p157s01	5	419	464	de overheid ten aanzien van dit soort organisaties strenger optreden
+157	p157s02	1	477	522	dan ten aanzien van individuen. De maatschappelijke impact en de
+157	p157s02	2	536	580	schade die zij kunnen veroorzaken, zijn immers groter. Voor zover de
+157	p157s02	3	594	639	overheid bijvoorbeeld sociale, culturele, religieuze of andere midden-
+157	p157s02	4	652	698	veldorganisaties financieel ondersteunt, is het vanzelfsprekend dat de
+157	p157s02	5	710	756	subsidiëring van deze organisaties afhankelijk gemaakt kan worden van
+157	p157s03	1	769	814	een uitdrukkelijk respect voor de mensenrechten. Waar organisaties
+157	p157s03	2	827	872	toch radicaliseren, zijn ook andere administratieve en juridische maat-
+157	p157s03	3	885	931	regelen mogelijk. Met het oog op de verdediging van de fundamentele
+157	p157s03	4	943	988	waarden van de rechtsstaat is het bijvoorbeeld aanvaardbaar om neo-
+157	p157s03	5	1002	1048	nazistische verenigingen te verhinderen om te betogen of om jihadisti-
+157	p157s04	1	1060	1106	sche verenigingen te verbieden om te ronselen in de moskee. In een
+157	p157s04	2	1119	1165	extreem geval moet het voor de rechter ook mogelijk zijn om extremis-
+157	p157s04	3	1177	1223	tische organisaties te verbieden. Deze maatregel moet echter altijd een
+157	p157s04	4	1235	1280	laatste redmiddel zijn, dat enkel aan de orde is als alle andere maatrege-
+157	p157s04	5	1294	1340	len gefaald hebben en als de extremistische organisatie ook echt een
+157	p157s05	1	1352	1398	reële bedreiging vormt voor de politieke orde.
+157	p157s05	2	1410	1455	In het licht van de richtlijn van afnemende tolerantie vormen poli-
+157	p157s05	3	1469	1514	tieke partijen ten slotte een categorie van organisaties die bijzondere
+157	p157s05	4	1527	1572	aandacht verdient. Zij hebben immers uitdrukkelijk de ambitie om tot
+157	p157s05	5	1586	1631	het centrum van de macht door te dringen. Ook hier zijn een reeks van
+157	p157s06	1	1644	1689	instrumenten voorhanden om extremistische partijen te beteugelen.
+157	p157s06	2	1702	1748	In België is het bijvoorbeeld mogelijk om partijfinanciering te ontzeg-
+157	p157s06	3	1761	1806	gen aan partijen die programmapunten verdedigen die ingaan tegen
+157	p157s06	4	1819	1864	het Europese Verdrag van de Rechten van de Mens. Dat is een verstan-
+157	p157s06	5	1877	1923	dige maatregel, die partijen zoals het Vlaams Belang wel degelijk onder
+157	p157s07	1	1936	1981	druk zet om hun standpunten en hun discours te matigen. Een andere
+157	p157s07	2	1994	2040	maatregel, van politieke aard, is het befaamde cordon sanitaire. Dat
+157	p157s07	3	2053	2098	houdt in dat de andere partijen systematisch weigeren om samen te
+157	p157s07	4	2111	2157	werken met de geviseerde extremistische partij en zo verhinderen dat
+157	p157s07	5	2169	2215	deze toegang krijgt tot de uitvoerende macht. Net als bij andere orga-
+157	p157s08	1	2228	2273	nisaties behoort ook een ontbinding van de partij tot de mogelijkhe-
+164	p164s01	1	86	111	WAT EEN THEATER!
+164	p164s01	2	244	289	mentele politieke behoefte hebben aan zichtbaarheid en identificatie.
+164	p164s01	3	302	336	De nationalist belooft de kiezer meer democratische controle over de
+164	p164s01	4	360	406	eigen samenleving, waarbij de 'eigen samenleving' wordt geïdentifi-
+164	p164s01	5	419	465	ceerd met de eigen culturele gemeenschap: een groep van mensen
+164	p164s02	1	477	522	die dezelfde taal spreken en dezelfde waarden met elkaar delen. Het
+164	p164s02	2	536	581	nationalistisch streven naar meer autonomie moet ervoor zorgen dat
+164	p164s02	3	594	639	'wij' opnieuw baas kunnen zijn in ons eigen huis en dat het bestuur
+164	p164s02	4	652	697	opnieuw efficiënter en herkenbaarder wordt.
+164	p164s02	5	710	756	De vraag is hoe we het nationalisme vanuit democratisch oogpunt
+164	p164s03	1	769	813	moeten waarderen. Het nationalisme heeft op basis van het verleden
+164	p164s03	2	827	873	bij sommige waarnemers een bijzonder kwalijke reputatie. De twee
+164	p164s03	3	885	931	wereldoorlogen hebben pijnlijk duidelijk gemaakt dat opgezweept
+164	p164s03	4	944	990	nationalisme tot catastrofale gevolgen kan leiden. De oorlog in het
+164	p164s03	5	1002	1048	voormalige Joegoslavië in de jaren negentig, maar ook het gewapende
+164	p164s04	1	1060	1106	conflict dat in 2014 is uitgebroken in het oosten van Oekraïne, laten
+164	p164s04	2	1119	1153	bovendien zien dat nationalistische excessen niet tot een ver verleden
+164	p164s04	3	1177	1222	behoren, maar ook vandaag nog een reële bedreiging vormen.
+164	p164s04	4	1235	1280	Toch zou het intellectueel oneerlijk zijn om het nationalisme dat
+164	p164s04	5	1294	1339	vandaag in onze contreien de kop opsteekt, te beoordelen aan de hand
+164	p164s05	1	1352	1397	van deze geschiedenis. Dit nationalisme profileert zich immers uit-
+164	p164s05	2	1410	1456	drukkelijk als een ideologie die de kernwaarden van de democratische
+164	p164s05	3	1468	1515	rechtsstaat omarmt en geweld en racisme afzweert. Wat sommige cri-
+164	p164s05	4	1527	1573	tici ook mogen beweren, ook de N-VA van Bart De Wever slaagt erin
+164	p164s05	5	1585	1630	om de nodige afstand te bewaren ten aanzien van het extremistische
+164	p164s06	1	1643	1688	gedachtegoed van het Vlaams Belang. Dat een democratisch nationa-
+164	p164s06	2	1702	1747	lisme geen contradictio in terminis hoeft te zijn, blijkt ook uit het filo-
+164	p164s06	3	1759	1805	sofisch debat. De voorbije twintig jaar is het nationalisme daar opnieuw
+164	p164s06	4	1818	1863	uitgegroeid tot een respectabele ideologie. Auteurs als David Miller en
+164	p164s06	5	1876	1922	Will Kymlicka hebben overtuigend aangetoond dat het nationalisme
+164	p164s07	1	1935	1981	onder bepaalde voorwaarden wel degelijk goed verenigbaar is met de
+164	p164s07	2	1993	2039	democratie en met de individuele vrijheid van alle burgers.
+164	p164s07	3	2051	2097	Hoewel het hedendaagse nationalisme vanuit democratisch per-
+164	p164s07	4	2110	2155	spectief een stuk legitiemer is dan het populisme, vormt het net zomin
+164	p164s07	5	2168	2213	als het populisme een wissel op de toekomst van de democratie.
+164	p164s08	1	2226	2273	Het nationalisme belichaamt een begrijpelijke tegenreactie tegen de
+170	p170s01	1	86	110	WAT EEN THEATER!
+170	p170s01	2	243	289	tionerende democratie. Hoewel de democratie een belangrijk en zelfs
+170	p170s01	3	302	347	essentieel onderdeel vormt van het nationalistisch project, gaat het
+170	p170s01	4	360	406	steeds om een democratie op het niveau van de eigen culturele gemeen-
+170	p170s01	5	419	463	schap.
+170	p170s02	1	594	627	Multiculturalisme
+170	p170s02	2	710	756	Het nieuwe nationalisme kan overtuigende democratische geloofs-
+170	p170s02	3	768	814	brieven voorleggen. Daarmee is echter nog niet gezegd dat het ook
+170	p170s02	4	826	872	een geloofwaardig antwoord biedt op de uitdagingen waar de demo-
+170	p170s02	5	885	930	cratie vandaag mee worstelt. Het grote probleem is dat de ambitie om
+170	p170s03	1	943	989	de culturele gemeenschap van de natie in een één-op-één relatie te
+170	p170s03	2	1001	1047	laten samenvallen met de politieke gemeenschap van de staat, com-
+170	p170s03	3	1060	1105	pleet haaks staat op de maatschappelijke realiteit. Jürgen Habermas
+170	p170s03	4	1118	1163	beklemtoont terecht dat we vandaag leven in wat hij een postnationale
+170	p170s03	5	1176	1222	constellatie noemt. Onze wereld bestaat niet uit netjes gescheiden cul-
+170	p170s04	1	1235	1280	turele gemeenschappen die politiek autonoom zouden kunnen wor-
+170	p170s04	2	1292	1339	den. Onze samenleving is in werkelijkheid multicultureel en geglobali-
+170	p170s04	3	1351	1396	seerd. In zo'n postnationale context is het niet alleen onhaalbaar maar
+170	p170s04	4	1410	1455	ook onwenselijk om de culturele gemeenschap van de natie als basis te
+170	p170s04	5	1468	1512	nemen voor onze politieke orde.
+170	p170s05	1	1526	1571	Laat ons eerst kijken naar het multiculturele karakter van de samen-
+170	p170s05	2	1584	1631	leving. Dat multiculturalisme is het gevolg van een hele reeks migratie-
+170	p170s05	3	1643	1689	stromen die tijdens de naoorlogse economische expansie op gang zijn
+170	p170s05	4	1701	1747	gekomen. Die instroom van nieuwkomers verloopt niet altijd zonder
+170	p170s05	5	1759	1805	problemen en leidt regelmatig tot maatschappelijke en politieke span-
+170	p170s06	1	1818	1864	ningen. Die problemen vormen op hun beurt een geschikte voedings-
+170	p170s06	2	1876	1921	bodem voor een nationalistisch discours waarin gepleit wordt voor
+170	p170s06	3	1934	1979	meer culturele eenduidigheid. Het idee van een nationale Leitkultur als
+170	p170s06	4	1992	2037	basis voor het politieke samenleven belooft duidelijkheid en houvast
+170	p170s06	5	2050	2096	in onzekere tijden. Die belofte is echter weinig realistisch en opnieuw
+170	p170s07	1	2109	2155	wezenlijk nostalgisch. Een aantal vooraanstaande politici, waaronder
+170	p170s07	2	2167	2213	de Duitse bondskanselier Angela Merkel en de voormalige Britse pre-
+170	p170s07	3	2225	2266	mier David Cameron, hebben verklaard dat de multiculturele samen-
+207	p207s01	1	86	111	DE EUROPESE TOEKOMST
+207	p207s01	2	243	277	de welvaart of voor eventuele sociale correcties. De ordoliberale ver-
+207	p207s01	3	301	348	onderstelling is immers dat de noodzakelijke herverdeling er wel spon-
+207	p207s01	4	360	393	taan zal komen.
+207	p207s01	5	476	521	Cruciaal in dit Duitse verhaal is dat de solidariteit in Europa niet
+207	p207s02	1	535	576	zal komen via steunfondsen en sociaal beleid, maar via de
+207	p207s02	2	593	639	markt: door de wederzijdse openstellingen van elkaars markten
+207	p207s02	3	651	697	voor elkaars goederen, diensten, kapitaal en werknemers. Het is
+207	p207s02	4	710	755	de taak van Brussel om op die gemeenschappelijke markt de
+207	p207s02	5	768	814	regels te handhaven, en zo de vrijheid en gelijkheid te waarbor-
+207	p207s03	1	827	872	gen. Niet meer en niet minder.60
+207	p207s03	2	943	989	Soms wordt beweerd dat de regering van Merkel, en dan vooral bij
+207	p207s03	3	1002	1047	monde van de minister van Financiën Schäuble, pleit voor een Euro-
+207	p207s03	4	1060	1105	pese politieke unie als antwoord op de crisis. In zekere zin is die bewe-
+207	p207s03	5	1118	1164	ring correct, maar we moeten goed voor ogen houden wat daarmee
+207	p207s04	1	1177	1221	bedoeld wordt. De politieke unie die Duitsland ambieert, is niet de
+207	p207s04	2	1235	1280	fiscale, sociale en parlementair gelegitimeerde unie die De Grauwe
+207	p207s04	3	1293	1338	naar voren schuift. Het Duitse model voor de Europese toekomst is
+207	p207s04	4	1352	1397	dat van de neoliberale marktstaat: een ijzeren kooi die de kapitalisti-
+207	p207s04	5	1410	1455	sche vrije markt op Europees niveau constitutioneel verankert en die
+207	p207s05	1	1468	1514	de macht om deze vrije markt te handhaven in handen geeft van de
+207	p207s05	2	1527	1572	technocratische instellingen in Brussel: de Europese Commissie en
+207	p207s05	3	1585	1630	het Europees Hof.
+207	p207s05	4	1644	1688	De problemen met het neoliberale model van een stabiliteitsunie
+207	p207s05	5	1702	1748	zijn reuzegroot. Om te beginnen biedt dit model geen oplossing voor
+207	p207s06	1	1760	1805	de economische dynamieken waar De Grauwe en andere economen op
+207	p207s06	2	1818	1863	wijzen. De stabiliteitsunie voorziet opnieuw enkel een one size fits all-
+207	p207s06	3	1877	1918	soberheidsbeleid voor alle lidstaten, maar voorziet niet in de fiscale en
+207	p207s06	4	1935	1981	sociale herverdelingsmechanismen die nodig zijn om een muntunie op
+207	p207s06	5	1994	2039	termijn te stabiliseren. De Duitse socioloog Claus Offe waarschuwt er
+207	p207s07	1	2052	2098	in zijn boek Europe Entrapped dan ook voor dat de huidige maatregelen
+207	p207s07	2	2110	2155	de kloof tussen de rijke kernlanden en de armere periferie alleen maar
+207	p207s07	3	2169	2202	verder zullen versterken.61 Hoewel de muntunie bedoeld was als een
+207	p207s07	4	2227	2272	stap in de verdere Europese eenmaking, is het resultaat tot nu toe vooral
+238	p238s01	1	88	112	WAT EEN THEATER!
+238	p238s01	2	244	291	tafel verdwijnt. Meer algemeen is het van belang dat de toekomstige
+238	p238s01	3	303	349	grenzen van de Unie snel duidelijker afgebakend worden. Als je aan
+238	p238s01	4	361	407	burgers vraagt om zich te engageren in een gezamenlijk democratisch
+238	p238s01	5	420	465	project, dan moeten die burgers wel weten met wie ze verondersteld
+238	p238s02	1	479	523	worden in zee te gaan.
+238	p238s02	2	536	582	Culturele verschillen zijn dus relevant, uiteraard. Tegelijkertijd mo-
+238	p238s02	3	595	640	gen we niet in de nationalistische val trappen en doen alsof die verschil-
+238	p238s02	4	653	698	len de uitbouw van een democratische gemeenschap tussen solidaire
+238	p238s02	5	711	757	burgers onmogelijk zou maken. Als we een Europees institutioneel ka-
+238	p238s03	1	769	815	der voorzien waarbinnen de democratische strijd zichtbaar geënsce-
+238	p238s03	2	828	872	neerd wordt ten aanzien van een Europees publiek, dan zal dat Euro-
+238	p238s03	3	886	932	pese publiek ook zien, begrijpen en voelen dat het deel uitmaakt van
+238	p238s03	4	944	990	een groter project waarin het zelf kan bepalen hoe de Europese samen-
+238	p238s03	5	1003	1048	leving van de toekomst er zal uitzien.
+238	p238s04	1	1061	1107	De enscenering van die strijd moet natuurlijk op de juiste manier
+238	p238s04	2	1119	1165	gebeuren. De politisering van de Europese politiek langsheen natio-
+238	p238s04	3	1178	1223	nale scheidslijnen, zoals we die de voorbije jaren hebben meegemaakt,
+238	p238s04	4	1236	1281	wijst daarbij niet de goede weg. Die intergouvernementele dynamiek
+238	p238s04	5	1294	1339	zaait verdeeldheid en drijft de Europese volkeren alleen maar verder
+238	p238s05	1	1353	1397	uit elkaar. De scheldpartij over en weer tussen Duitsers en Grieken in
+238	p238s05	2	1410	1456	de zomer van 2015 was weinig verheffend en geeft weinig hoop op een
+238	p238s05	3	1469	1514	duurzame Europese solidariteit.
+238	p238s05	4	1527	1573	Tegelijkertijd heeft die nieuwe politisering, ondanks alles, toch ook
+238	p238s05	5	1585	1631	haar goede kanten. De Europese politiek heeft nog nooit zo veel aan-
+238	p238s06	1	1644	1689	dacht gekregen in de nationale media als de voorbije jaren. De aansle-
+238	p238s06	2	1702	1747	pende crisissen hebben de Europese burgers voor het eerst duidelijk
+238	p238s06	3	1760	1806	geconfronteerd met het feit dat de Europese politiek geen ver-van-
+238	p238s06	4	1819	1864	hun-bedshow is, maar wel degelijk een zeer grote impact heeft op hun
+238	p238s06	5	1877	1922	dagelijks leven. Ook de vaststelling dat wat er bijvoorbeeld in Grieken-
+238	p238s07	1	1935	1981	land gebeurt - de aanpak van de Griekse schulden of de afhandeling
+238	p238s07	2	1993	2039	van de vluchtelingstroom - onmiddellijk gevolgen heeft voor de rest
+238	p238s07	3	2052	2097	van Europa, heeft de Europese burgers meer dan ooit doen beseffen
+238	p238s07	4	2110	2156	dat we wel degelijk allemaal samen in dezelfde boot zitten. Het is onze
+238	p238s07	5	2168	2213	Europese boot en het is onze gezamenlijke verantwoordelijkheid om
+238	p238s08	1	2227	2272	die boot drijvende te houden en een voor ons allen gunstige koers te
+244	p244s01	1	86	111	WAT EEN THEATER!
+244	p244s01	2	243	288	ater. Het is hier dat de electorale strijd tussen onze nationale politici
+244	p244s01	3	302	347	zich afspeelt en het is deze politieke strijd die in de media ruim de
+244	p244s01	4	360	405	meeste aandacht krijgt. Hoewel er dus veel 'politiek' is op het niveau
+244	p244s01	5	418	464	van de lidstaten, is de werkelijke beleidsruimte er tegelijkertijd erg
+244	p244s02	1	477	523	beperkt geworden. De eigenlijke macht is grotendeels naar andere oor-
+244	p244s02	2	535	580	den verhuisd. Vooral het Europese niveau heeft veel van de nationale
+244	p244s02	3	593	639	bevoegdheden overgenomen en het 'beleid' dat in Europa gevoerd
+244	p244s02	4	652	698	wordt, heeft vandaag een enorme impact op ons dagelijks leven. Dat
+244	p244s02	5	710	756	beleid is op zijn beurt dan weer nauwelijks gepolitiseerd. Er is geen
+244	p244s03	1	768	814	Europees politiek theater en er zijn geen Europese verkozenen die
+244	p244s03	2	827	872	voor het oog van de camera's verantwoording over dat beleid moeten
+244	p244s03	3	885	931	afleggen tegenover hun Europese kiezers. De Europese beleidsmakers
+244	p244s03	4	943	989	opereren grotendeels onzichtbaar achter de schermen.
+244	p244s03	5	1002	1047	Die asymmetrie tussen het nationale en het Europese niveau gene-
+244	p244s04	1	1060	1105	reert een onhoudbare spanning. Kiezers zijn niet dwaas. Ze voelen aan
+244	p244s04	2	1118	1163	dat het theater op het nationale toneel steeds meer weg heeft van een
+244	p244s04	3	1176	1222	schijnvertoning, een soort poppentheater, waarbij nationale politici
+244	p244s04	4	1235	1280	nog wel verandering beloven, maar in werkelijkheid aan de touwtjes
+244	p244s04	5	1293	1338	van de Europese beleidsmakers hangen. Die desillusie lokt bij een
+244	p244s05	1	1351	1397	steeds groter deel van de kiezers eurosceptische en vaak ook ronduit
+244	p244s05	2	1410	1455	antipolitieke reacties uit. De toegenomen onmacht van de nationale
+244	p244s05	3	1468	1513	politiek vormt zo een vruchtbare voedingsbodem voor nationalisti-
+244	p244s05	4	1526	1571	sche en populistische bewegingen.
+244	p244s05	5	1584	1630	Om uit deze vicieuze cirkel te geraken, waarin Europese technocra-
+244	p244s06	1	1643	1687	tie en nationaal populisme elkaar wederzijds versterken, moeten we
+244	p244s06	2	1701	1746	politics en policies dringend opnieuw bij elkaar brengen. Daarbij moe-
+244	p244s06	3	1759	1804	ten we niet kiezen tussen het nationale of het Europese niveau. De
+244	p244s06	4	1817	1862	autonomie van de lidstaten en de autonomie van de Europese Unie
+244	p244s06	5	1876	1921	zijn geen communicerende vaten, maar kunnen elkaar wederzijds ver-
+244	p244s07	1	1934	1980	sterken. Het doel moet daarom zijn om te komen tot een meerlagig
+244	p244s07	2	1992	2037	politiek systeem waarbij zowel op het nationale als op het Europese
+244	p244s07	3	2050	2096	niveau politiek en beleid terug aan elkaar gekoppeld worden. Dat bete-
+244	p244s07	4	2109	2155	kent, aan de ene kant, dat we de macht van de nationale instellingen
+244	p244s07	5	2167	2212	opnieuw moeten versterken zodat nationale politici opnieuw meer
+244	p244s08	1	2225	2271	hefbomen in handen krijgen om echt beleid te voeren. De uitbouw van
+247	p247s01	1	462	522	Noten
+247	p247s01	2	779	823	1 The Economist, 'What's gone wrong with democracy', http://www.
+247	p247s01	3	834	877	economist.com/news/essays/21596796-democracy-was-most-
+247	p247s01	4	888	931	successful-political-idea-20th-century-why-has-it-run-trouble-and-
+247	p247s01	5	942	973	what-can-be-do
+247	p247s02	1	993	1040	2 David Van Reybrouck (2013). Tegen verkiezingen. Amsterdam:
+247	p247s02	2	1052	1093	De Bezige Bij.
+247	p247s02	3	1101	1149	3 Paul Verhaeghe (2015). Autoriteit. Amsterdam: De Bezige Bij,
+247	p247s02	4	1163	1201	pp. 196-225.
+247	p247s02	5	1209	1258	4 Luc Huyse (2014). De democratie voorbij. Leuven: Uitgeverij Van
+247	p247s03	1	1267	1309	Halewyck.
+247	p247s03	2	1317	1365	5 Bernard Manin (1995). Principes du gouvernement représentatif. Paris:
+247	p247s03	3	1370	1407	Éditions Flammarion.
+247	p247s03	4	1426	1474	6 Luc Huyse (1986 [1980]). De gewapende vrede. Politiek in België na
+247	p247s03	5	1484	1522	1945. Leuven: Kritak.
+247	p247s04	1	1538	1581	7 Manin, Principes du gouvernement représentatif, pp. 298-299.
+247	p247s04	2	1590	1635	8 Koen Abts, Marc Swyngedouw & Dirk Jacobs (2011). 'Politieke
+247	p247s04	3	1646	1690	betrokkenheid en institutioneel wantrouwen. De spiraal van het
+247	p247s04	4	1700	1740	wantrouwen doorbroken?' In Koen Abts, Karel Dobbelaere & Liliane
+247	p247s04	5	1751	1799	Voyé (red.), Nieuwe tijden, nieuwe mensen: Belgen over arbeid, gezin,
+247	p247s05	1	1808	1852	ethiek, religie en politiek. Leuven: LannooCampus, pp. 173-214.
+247	p247s05	2	1859	1906	9 Luc Huyse (1994). De politiek voorbij. Antwerpen: Kritak, p. 195.
+247	p247s05	3	1913	1961	10 Jan Blommaert (2007). De crisis van de democratie. Commentaren op
+247	p247s05	4	1971	2014	actuele politiek. Berchem: EPO, p. 14.
+247	p247s05	5	2022	2069	11 Mark Elchardus (2002). De dramademocratie. Tielt: Lannoo, p. 27.
+247	p247s06	1	2079	2122	12 Elchardus, De dramademocratie, p. 153.
+247	p247s06	2	2134	2177	13 Van Reybrouck, Tegen verkiezingen, pp. 21-22.
+247	p247s06	3	2184	2232	14 Peter Van Aelst (2014). De mediatisering van de Vlaamse politiek.
+247	p247s06	4	2244	2273	Leuven: Acco.
+248	p248s01	1	87	111	WAT EEN THEATER!
+248	p248s01	2	204	248	15 Van Aelst, De mediatisering van de Vlaamse politiek, p. 100.
+248	p248s01	3	255	302	16 Tom Naegels (2014). 'Voorwoord' in Peter Van Aelst (2014).
+248	p248s01	4	312	356	De mediatisering van de Vlaamse politiek. Leuven: Acco, p. 9.
+248	p248s01	5	363	410	17 Jürgen Habermas (2009). 'Afterword: Lessons of the financial crisis'.
+248	p248s02	1	421	464	In id., Europe: The Faltering Project. Cambridge: Polity, p. 184.
+248	p248s02	2	472	518	18 John Vandaele (2005). Het recht van de rijkste. Antwerpen/
+248	p248s02	3	529	572	Amsterdam: Houtekiet, p. 64.
+248	p248s02	4	580	626	19 Thierry Baudet (2012). De aanval op de natiestaat. Amsterdam:
+248	p248s02	5	637	680	Bert Bakker, p. 194.
+248	p248s03	1	688	734	20 Susan George (2004). Another world is possible if... London/New
+248	p248s03	2	746	788	York: Verso, p. 36.
+248	p248s03	3	796	841	21 John Vandaele (2007). De stille dood van het neoliberalisme.
+248	p248s03	4	853	896	Antwerpen/Amsterdam: Houtekiet.
+248	p248s03	5	905	952	22 William Greider (2001). 'The Right and US trade law. Invalidating the
+248	p248s04	1	960	1005	20th Century'. The Nation, 15 October.
+248	p248s04	2	1013	1057	23 Ferdi De Ville (2016). TTIP. De waarheid over het Trans-Atlantisch
+248	p248s04	3	1070	1114	Handels- en Investeringsverdrag. Gent: Academia Press.
+248	p248s04	4	1125	1169	24 Ferdi De Ville, 'Regulatoren moeten onderzoeken of regulering niet
+248	p248s04	5	1179	1222	minder handelsbelemmerend kan', De Morgen, 6 februari 2015.
+248	p248s05	1	1230	1277	25 Giandomenico Majone (2014). Rethinking the Union of Europe
+248	p248s05	2	1288	1332	Post-Crisis. Has Integration Gone Too Far? Cambridge: Cambridge
+248	p248s05	3	1343	1384	University Press, p. 70.
+248	p248s05	4	1395	1439	26 Majone, Rethinking the Union of Europe Post-Crisis, p. 55.
+248	p248s05	5	1449	1492	27 Huyse, De democratie voorbij, p. 199.
+248	p248s06	1	1503	1547	28 Huyse, De democratie voorbij, p. 22.
+248	p248s06	2	1558	1601	29 Huyse, De democratie voorbij, p. 200.
+248	p248s06	3	1608	1656	30 Paul De Grauwe (2014). De limieten van de markt. De slinger tussen
+248	p248s06	4	1666	1709	overheid en kapitalisme. Tielt: Lannoo, p. 103.
+248	p248s06	5	1717	1765	31 Michel Foucault (2004). Naissance de la biopolitique. Cours au Collège
+248	p248s07	1	1774	1813	de France. 1978-1979. Paris: Gallimard-Seuil.
+248	p248s07	2	1825	1871	32 Antoon Braeckman (2013). 'Neoliberalisme en de symbolische
+248	p248s07	3	1883	1926	institutie van de samenleving. Lefort en Foucault over de staat en
+248	p248s07	4	1936	1979	"het politieke"'. Tijdschrift voor Filosofie, 75: 525-551, 541.
+248	p248s07	5	1987	2035	33 Albena Azmanova (2014). 'Crisis? Capitalism is doing very well.
+248	p248s08	1	2042	2087	How is critical theory?' Constellations, 21 (3): 351-365, 361.
+248	p248s08	2	2095	2143	34 Paul Verhaeghe (2012). Identiteit. Amsterdam: De Bezige Bij, p. 111.
+248	p248s08	3	2149	2198	35 Chantal Mouffe (2005). On the political. London: Routledge, p. 70.
+248	p248s08	4	2204	2251	36 David Van Reybrouck (2008). Pleidooi voor populisme. Amsterdam:
+248	p248s08	5	2261	2304	Querido, pp. 63-64.
+249	p249s01	1	86	111	NOTEN
+249	p249s01	2	198	247	37 Dick Pels (2011). Het volk bestaat niet. Leiderschap en populisme in de
+249	p249s01	3	255	301	mediademocratie. Amsterdam: De Bezige Bij, pp. 121-122.
+249	p249s01	4	307	355	38 Cas Mudde (2004). 'The Populist Zeitgeist'. Government and
+249	p249s01	5	361	407	Opposition, 39 (4): 541-563, 543.
+249	p249s02	1	416	463	39 Daniele Albertazzi & Sean Mueller (2013). 'Populism and liberal
+249	p249s02	2	472	517	democracy: populists in government in Austria, Italy, Poland and
+249	p249s02	3	526	571	Switzerland'. Government and Opposition, 48 (3): 343-371, 350.
+249	p249s02	4	580	626	40 Cas Mudde & Cristóbal Rovira Kaltwasser (eds.) (2012). Populism in
+249	p249s02	5	635	680	Europe and the Americas. Threat or Corrective for Democracy?
+249	p249s03	1	689	733	Cambridge: Cambridge University Press.
+249	p249s03	2	743	786	41 Mouffe, On the political, pp. 71-72.
+249	p249s03	3	794	842	42 Peter Mair (2007). 'Political opposition and the European Union'.
+249	p249s03	4	849	895	Government and Opposition, 42 (1): 1-17, 7.
+249	p249s03	5	903	947	43 Stefan Rummens & Koen Abts (2008). 'Politiek extremisme en de
+249	p249s04	1	959	1005	weerbaarheid van de democratie'. Ethische Perspectieven, 18 (4):
+249	p249s04	2	1019	1051	512-536.
+249	p249s04	3	1065	1113	44 Jane Mansbridge (1999). 'Everyday talk in the deliberative system'. In
+249	p249s04	4	1119	1168	S. Macedo (ed.), Deliberative Politics. Essays on Democracy and
+249	p249s04	5	1177	1221	Disagreement. Oxford: Oxford University Press, pp. 211-239, 223.
+249	p249s05	1	1227	1275	45 Jürgen Habermas (1996). Die Einbeziehung des Anderen: Studien zur
+249	p249s05	2	1284	1329	politischen Theorie. Frankfurt am Main: Suhrkamp, p. 8.
+249	p249s05	3	1335	1384	46 Ico Maly (2012). N-VA. Analyse van een politieke ideologie. Berchem:
+249	p249s05	4	1403	1435	EPO, p. 194.
+249	p249s05	5	1447	1492	47 Maly, N-VA. Analyse van een politieke ideologie, p. 525.
+249	p249s06	1	1501	1546	48 Maly, N-VA. Analyse van een politieke ideologie, p. 182.
+249	p249s06	2	1555	1600	49 Maly, N-VA. Analyse van een politieke ideologie, p. 197.
+249	p249s06	3	1610	1656	50 Bart De Wever, 'Van buiten bruin, van binnen wit?', De Morgen,
+249	p249s06	4	1662	1705	24 november 2008; herdrukt in id. (2011). Werkbare Waarden.
+249	p249s06	5	1718	1760	Kapellen: Pelckmans.
+249	p249s07	1	1772	1817	51 Maly, N-VA. Analyse van een politieke ideologie, p. 254.
+249	p249s07	2	1823	1870	52 N-VA (2001), Beginselverklaring, https://www.n-va.be/sites/default/
+249	p249s07	3	1880	1925	files/documents/PDF/beginselverklaring0.1.pdf
+249	p249s07	4	1931	1980	53 Bart De Wever (2012), 'Bart De Wever wil grondwet negeren voor
+249	p249s07	5	1988	2033	confederalisme', Knack, 3 maart 2012, http://www.knack.be/nieuws/
+249	p249s08	1	2042	2088	belgie/bart-de-wever-wil-grondwet-negeren-voor-confederalisme/
+249	p249s08	2	2097	2135	article-normal-50542.html
+249	p249s08	3	2148	2196	54 Bart De Wever (2011), 'Ben niet van plan om dat spel mee te spelen',
+249	p249s08	4	2205	2249	deredactie.be op 10 oktober 2011, http://deredactie.be/cm/
+249	p249s08	5	2260	2302	vrtnieuws/politiek/1.1122934
+250	p250s01	1	87	111	WAT EEN THEATER!
+250	p250s01	2	201	247	55 Stefan Sottiaux (2011). De Verenigde Staten van België. Reflecties over de
+250	p250s01	3	257	302	toekomst van het grondwettelijk recht in de gelaagde rechtsorde.
+250	p250s01	4	313	345	Mechelen: Kluwer.
+250	p250s01	5	366	409	56 De Grauwe, De limieten van de markt, pp. 175-193.
+250	p250s02	1	418	463	57 Paul De Grauwe (2013). 'Design failures in the Eurozone - can they
+250	p250s02	2	474	517	be fixed?' Economic Papers, 491, Directorate-General for Economic
+250	p250s02	3	528	572	and Financial Affairs, http://ec.europa.eu/economy_finance/
+250	p250s02	4	582	627	publications/economic_paper/2013/pdf/ecp491_en.pdf
+250	p250s02	5	637	679	58 De Grauwe, De limieten van de markt, pp. 188-189.
+250	p250s03	1	689	735	59 Mathieu Segers (2014). Waagstuk Europa. Nederland en de grote
+250	p250s03	2	745	789	Europese vraagstukken van vandaag. Amsterdam: Prometheus - Bert
+250	p250s03	3	800	832	Bakker.
+250	p250s03	4	854	898	60 Segers, Waagstuk Europa, p. 166.
+250	p250s03	5	906	951	61 Claus Offe (2015). Europe Entrapped. Cambridge: Polity Press.
+250	p250s04	1	962	1006	62 Majone, Rethinking the Union of Europe Post-Crisis, pp. 70, 196.
+250	p250s04	2	1013	1060	63 Wolfgang Streeck (2015). Gekochte tijd. De uitgestelde crisis van het
+250	p250s04	3	1070	1114	democratisch kapitalisme. Leesmagazijn.
+250	p250s04	4	1125	1168	64 Streeck, Gekochte tijd, pp. 240-241.
+250	p250s04	5	1178	1221	65 De Grauwe, De limieten van de markt, p. 189.
+250	p250s05	1	1233	1276	66 Streeck, Gekochte tijd, p. 243.
+250	p250s05	2	1284	1330	67 Thierry Baudet (2014). Oikofobie. De angst voor het eigene.
+250	p250s05	3	1342	1384	Amsterdam: Bert Bakker, pp. 18-20.
+250	p250s05	4	1396	1439	68 Offe, Europe Entrapped, p. 55.
+250	p250s05	5	1450	1492	69 Streeck, Gekochte tijd, p. 241.
+250	p250s06	1	1500	1547	70 Guy Verhofstadt (2015). De ziekte van Europa (en de herontdekking
+250	p250s06	2	1555	1600	van het ideaal). Amsterdam: De Bezige Bij, p. 210.
+250	p250s06	3	1610	1655	71 Fritz Scharpf (2015). 'Na de crash: een Europese democratie met
+250	p250s06	4	1666	1709	meerdere lagen'. In Luuk van Middelaar & Philippe Van Parijs
+250	p250s06	5	1717	1763	(red.), Na de storm. Hoe we de democratie in Europa kunnen redden.
+250	p250s07	1	1776	1817	Tielt: Lannoo, p. 151.
+250	p250s07	2	1825	1872	72 Herman Van Rompuy (2015). 'Bespiegelingen na vijf jaar in Europa'.
+250	p250s07	3	1879	1925	In Luuk van Middelaar & Philippe Van Parijs (red.), Na de storm.
+250	p250s07	4	1936	1980	Hoe we de democratie in Europa kunnen redden. Tielt: Lannoo, p. 14.
+250	p250s07	5	1991	2034	73 Van Rompuy, 'Bespiegelingen na vijf jaar in Europa', p. 18.
+250	p250s08	1	2042	2088	74 Fritz Scharpf (2014). 'After the crash. A perspective on multilevel
+250	p250s08	2	2099	2142	European democracy'. Max-Planck-Institut für
+250	p250s08	3	2153	2197	Gesellschaftsforschung, Discussion Paper 14/21, p. 14, http://www.
+250	p250s08	4	2208	2251	mpifg.de/pu/mpifg_dp/dp14-21.pdf
