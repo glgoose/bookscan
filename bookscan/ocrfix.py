@@ -1,0 +1,212 @@
+"""Correct tesseract's hOCR before the text layer is rendered. Every change is tied to the page image: a word is
+only replaced or inserted when a second reading of its own crop supports it, never from a word list.
+
+  1. re-read: a word under THRESH confidence is read again from a tight 3x crop by tesseract (--psm 8) and by
+     Apple Vision. The psm 8 text replaces it if it scores higher and Vision does not read the original, or if
+     Vision reads the same text. Words without a letter or digit are left alone (a lone dash has no context).
+  2. ligature: a word with fh/fm/fn/ft becomes its fi/ffi variant only when Vision reads that variant.
+  3. dropped words: ink in a line band that no word box covers (and that does not touch a word) is read alone and
+     together with the next word; it is inserted when a tesseract and a Vision reading agree.
+
+Rules and their scores: tests/ocr/LOG.md. Change VERSION when a rule changes: it is part of the OCR digest."""
+import os, re, subprocess, sys, tempfile, unicodedata
+from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+from lxml import etree
+from PIL import Image
+
+VERSION = "1"
+THRESH = 90
+NS = "{http://www.w3.org/1999/xhtml}"
+TR = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-"})
+LIG = re.compile(r"f[hmnt]")
+
+
+def n(s):
+    return unicodedata.normalize("NFC", s).translate(TR).strip()
+
+
+def bbox(e):
+    return tuple(int(v) for v in e.get("title").split(";")[0].split()[1:5])
+
+
+def conf(e):
+    return int(e.get("title").split("x_wconf")[1])
+
+
+def set_word(e, text, c):
+    e.text = text
+    e.set("title", re.sub(r"x_wconf \d+", f"x_wconf {c}", e.get("title")))
+
+
+# ---- readers (run in worker processes) ----
+
+@lru_cache(maxsize=4)
+def page_image(path):
+    return Image.open(path).convert("L")
+
+
+def crop(path, bb, scale=3, pad=6):
+    """The word box only, on a white margin (no ink of neighbouring words), upscaled."""
+    x0, y0, x1, y1 = bb
+    w = page_image(path).crop((x0, y0, x1, y1))
+    c = Image.new("L", (w.width + 2 * pad, w.height + 2 * pad), 255)
+    c.paste(w, (pad, pad))
+    return c.resize((int(c.width * scale), int(c.height * scale)), Image.Resampling.LANCZOS)
+
+
+def vision(img):
+    import io
+    import Vision
+    from Foundation import NSData
+    buf = io.BytesIO(); img.save(buf, "PNG"); b = buf.getvalue()
+    h = Vision.VNImageRequestHandler.alloc().initWithData_options_(NSData.dataWithBytes_length_(b, len(b)), None)
+    r = Vision.VNRecognizeTextRequest.alloc().init()
+    r.setRecognitionLevel_(0); r.setRecognitionLanguages_(["nl-NL"]); r.setUsesLanguageCorrection_(False)
+    h.performRequests_error_([r], None)
+    return " ".join(o.topCandidates_(1)[0].string() for o in (r.results() or []))
+
+
+def tess(img, psm, lang):
+    """(text, confidence) of a single-word read (psm 8), or (text, -1) of a line read (psm 7)."""
+    with tempfile.NamedTemporaryFile(suffix=".png") as f:
+        img.save(f.name, dpi=(900, 900))
+        out = subprocess.run(["tesseract", f.name, "-", "--psm", str(psm), "-l", lang, "tsv"],
+                             capture_output=True, text=True).stdout
+    ws = [r.split("\t") for r in out.splitlines()[1:]]
+    ws = [r for r in ws if len(r) == 12 and r[0] == "5" and r[11].strip()]
+    if psm == 7: return " ".join(r[11] for r in ws), -1
+    return (ws[0][11], int(float(ws[0][10]))) if len(ws) == 1 else ("", -1)
+
+
+def read_word(a):
+    path, bb, lang = a
+    c = crop(path, bb)
+    return (*tess(c, 8, lang), vision(c))
+
+
+def read_vision(a):
+    path, bb = a
+    return vision(crop(path, bb))
+
+
+def read_blob(a):
+    path, bb, nxt, lang = a
+    c = crop(path, bb)
+    solo = (tess(c, 8, lang)[0], vision(c))
+    if nxt is None: return solo, None
+    c = crop(path, (bb[0], min(bb[1], nxt[1]), nxt[2], max(bb[3], nxt[3])))
+    return solo, (tess(c, 7, lang)[0], vision(c))
+
+
+# ---- rules ----
+
+def choose(o, oc, t, tc, v):
+    if not t or n(t) == n(o) or not any(ch.isalnum() for ch in o + t): return None
+    return t if (tc > oc and n(v) != n(o)) or n(v) == n(t) else None
+
+
+def blobs(ink, words, line, cx0, cx1, gap=12):
+    """Uncovered ink segments in a line band: (x0, y0, x1, y1), dust and slivers dropped."""
+    _, ly0, _, ly1 = line
+    m = ink[ly0:ly1, :].copy()
+    for x0, y0, x1, y1 in words:
+        if y1 > ly0 and y0 < ly1: m[max(0, y0 - ly0 - 2):max(0, y1 - ly0 + 2), max(0, x0 - 3):x1 + 3] = False
+    m[:, :cx0] = False; m[:, cx1:] = False
+    cols = np.flatnonzero(m.any(axis=0))
+    if not len(cols): return []
+    segs, s, e = [], cols[0], cols[0]
+    for c in cols[1:]:
+        if c - e > gap: segs.append((s, e + 1)); s = c
+        e = c
+    segs.append((s, e + 1))
+    out = []
+    for s, e in segs:
+        sub = m[:, s:e]; rows = np.flatnonzero(sub.any(axis=1))
+        if sub.sum() < 40 or e - s < 5 or rows[-1] - rows[0] < 12: continue
+        out.append((int(s), ly0 + int(rows[0]), int(e), ly0 + int(rows[-1]) + 1))
+    return out
+
+
+def correct(wd, tifs, lang="nld", jobs=None):
+    """Correct every NNNNNN_ocr_hocr.hocr in `wd` in place; page N was made from tifs[N-1] (TESSDATA_PREFIX must
+    name the traineddata of the first phase). Writes wd/changes.tsv (page x0 y0 x1 y1 old oldconf new newconf;
+    old '' = inserted word) and returns the number of changes."""
+    wd = Path(wd)
+    docs = {int(f.name[:6]): (f, etree.parse(str(f))) for f in sorted(wd.glob("*_ocr_hocr.hocr"))}
+    img = {p: str(tifs[p - 1]) for p in docs}
+    words = {p: d.findall(f".//{NS}span[@class='ocrx_word']") for p, (_, d) in docs.items()}
+    changes = []
+    ex = ProcessPoolExecutor(jobs or os.cpu_count())
+
+    # 1. re-read low-confidence words
+    low = [(p, w) for p in docs for w in words[p] if conf(w) < THRESH]
+    print(f"ocrfix: re-reading {len(low)} words under confidence {THRESH}", file=sys.stderr, flush=True)
+    for k, ((p, w), (t, tc, v)) in enumerate(zip(low, ex.map(read_word, [(img[p], bbox(w), lang) for p, w in low],
+                                                              chunksize=16)), 1):
+        o, oc = w.text or "", conf(w)
+        new = choose(o, oc, t, tc, v)
+        if new:
+            changes.append((p, *bbox(w), o, oc, new, max(tc, 0))); set_word(w, new, max(tc, 0))
+        if k % 500 == 0: print(f"  {k}/{len(low)}", file=sys.stderr, flush=True)
+
+    # 2. fi ligatures read as fh/fm/fn/ft
+    lig = [(p, w) for p in docs for w in words[p] if LIG.search(w.text or "")]
+    for (p, w), v in zip(lig, ex.map(read_vision, [(img[p], bbox(w)) for p, w in lig], chunksize=16)):
+        o = w.text
+        cands = {n(o[:m.start()] + r + o[m.end():]) for m in LIG.finditer(o) for r in ("fi", "ffi")}
+        if n(v) in cands:
+            changes.append((p, *bbox(w), o, conf(w), n(v), conf(w))); set_word(w, n(v), conf(w))
+
+    # 3. dropped words
+    jobs_ = []
+    for p, (_, d) in docs.items():
+        ink = np.array(page_image(img[p])) < 128
+        boxes = [bbox(w) for w in words[p]]
+        good = [bbox(w) for w in words[p] if conf(w) >= 50]
+        if not good: continue
+        cx0, cx1 = max(0, min(b[0] for b in good) - 60), max(b[2] for b in good) + 60
+        seen = []
+        for ln in d.findall(f".//{NS}span[@class='ocr_line']"):
+            for b in blobs(ink, boxes, bbox(ln), cx0, cx1):
+                if any(b[0] < s[2] and s[0] < b[2] and b[1] < s[3] and s[1] < b[3] for s in seen): continue
+                seen.append(b)
+                near = [w for w in boxes if w[1] < b[3] and b[1] < w[3]]
+                if min([max(w[0] - b[2], b[0] - w[2]) for w in near] or [999]) < 10: continue  # touches a word
+                after = sorted((w for w in words[p] if bbox(w)[0] >= b[2] and abs(bbox(w)[1] - b[1]) < 40),
+                               key=lambda w: bbox(w)[0])
+                nxt = after[0] if after and bbox(after[0])[0] - b[2] < 60 else None
+                jobs_.append((p, ln, b, nxt))
+    reads = ex.map(read_blob, [(img[p], b, bbox(x) if x is not None else None, lang) for p, _, b, x in jobs_])
+    for (p, ln, b, nxt), (solo, ctx) in zip(jobs_, reads):
+        ts, vs = {n(solo[0])}, {n(solo[1])}
+        if ctx:   # context read: first token is the blob, trusted only if the second is the known next word
+            for out, r in ((ts, ctx[0]), (vs, ctx[1])):
+                tok = n(r).split()
+                if len(tok) == 2 and tok[1] == n(nxt.text or ""): out.add(tok[0])
+        both = sorted(x for x in ts & vs if x and any(ch.isalnum() for ch in x))
+        if len(both) != 1: continue
+        w = etree.Element(f"{NS}span", {"class": "ocrx_word", "id": f"{ln.get('id')}_gap{b[0]}",
+                                        "title": f"bbox {b[0]} {b[1]} {b[2]} {b[3]}; x_wconf 90"})
+        w.text = both[0]
+        kids = list(ln); pos = sum(1 for k in kids if bbox(k)[0] < b[0])
+        ln.insert(pos, w)
+        if pos == 0 and kids: w.tail = ln.text
+        else: w.tail = kids[pos - 1].tail if kids else None
+        changes.append((p, *b, "", 0, both[0], 90))
+    ex.shutdown()
+
+    for p in {c[0] for c in changes}:
+        f, d = docs[p]
+        d.write(str(f), xml_declaration=True, encoding="UTF-8")
+    with open(wd / "changes.tsv", "w", encoding="utf-8") as fh:
+        for c in changes: fh.write("\t".join(map(str, c)) + "\n")
+    print(f"ocrfix: {len(changes)} words changed or inserted (list: {wd / 'changes.tsv'})", file=sys.stderr)
+    return len(changes)
+
+
+if __name__ == "__main__":   # ocrfix.py <work-dir> <tif-dir> [lang]
+    correct(sys.argv[1], sorted(Path(sys.argv[2]).glob("*.tif")), *sys.argv[3:4])

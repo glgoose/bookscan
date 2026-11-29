@@ -8,6 +8,7 @@ from pikepdf import Array, Dictionary, Name
 from .split import split
 from .assemble import assemble
 from .splice import splice
+from .ocrfix import VERSION as OCRFIX
 
 
 def error(msg):
@@ -88,7 +89,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
                                 align=pf.get("align", {}), only=only, frames_path=str(frames), reframe=reframe)
     tifs = sorted(str(p) for p in tif.glob("*.tif"))
     # OCR is valid for one frame geometry and one set of OCR inputs (language, metadata)
-    ocr_key = digest(frames.read_text(), b, "tessdata_best")
+    ocr_key = digest(frames.read_text(), b, "tessdata_best", "ocrfix", OCRFIX)
     state = json.loads(state_f.read_text()) if state_f.exists() else {}
     if locked and ocr.exists() and state.get("ocr") == ocr_key:
         nums = {int(Path(t).stem) for t in rendered}
@@ -101,8 +102,15 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
             error("--only needs a previous full build with OCR (build/ocr.pdf for the current frames)")
         run(["img2pdf", "--pillow-limit-break", *tifs, "-o", raw])
         os.environ["TESSDATA_PREFIX"] = str(best_tessdata(b.get("lang", "nld")))
-        run(["ocrmypdf", "-l", b.get("lang", "nld"), "--output-type", "pdf", "--optimize", "3", "--jobs", os.cpu_count(),
-             "--title", b["title"], "--author", b["author"], "--subject", b["subject"], "--keywords", b["keywords"], raw, ocr])
+        # two phases with a correction between them: tesseract -> hOCR, ocrfix, hOCR -> text layer (tests/ocr/LOG.md)
+        lang, jobs, hocr = b.get("lang", "nld"), os.cpu_count(), work / "hocr"
+        py = Path(shutil.which("ocrmypdf")).read_text(errors="replace").splitlines()[0][2:].strip()
+        phase = [py, Path(__file__).with_name("ocrphase.py")]
+        shutil.rmtree(hocr, ignore_errors=True)
+        run([*phase, "hocr", raw, hocr, lang, jobs, b["title"], b["author"], b["subject"], b["keywords"]])
+        from .ocrfix import correct
+        correct(hocr, tifs, lang, jobs)
+        run([*phase, "render", hocr, ocr, jobs])
         raw.unlink()
         state_f.write_text(json.dumps({"ocr": ocr_key}))
     set_labels(ocr, lab, pf["label_start"])

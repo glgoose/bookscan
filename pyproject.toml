@@ -3,7 +3,16 @@ name = "bookscan"
 version = "0.1.0"
 description = "Spread scans (JPEG) to a clean, OCR'd, outlined single-page PDF, driven by a per-book recipe.toml"
 requires-python = ">=3.11"
-dependencies = ["numpy", "opencv-python-headless", "pillow", "pikepdf", "pymupdf", "scipy"]
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+    "pillow",
+    "pikepdf",
+    "pymupdf",
+    "scipy",
+    "lxml>=6.2.1",
+    "pyobjc-framework-vision>=13.1",
+]
 
 [project.scripts]
 bookscan = "bookscan.cli:main"
