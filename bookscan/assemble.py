@@ -134,33 +134,68 @@ def apply_shift(args):
     return None
 
 
-def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre=True, align=None):
-    """Uniform 1-bit G4 TIFFs in reading order; returns the list of TIFF paths."""
+def key(p):
+    return os.path.basename(p["file"])[:-4]
+
+
+def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre=True, align=None,
+             frames_path=None, reframe=False):
+    """Uniform 1-bit G4 TIFFs in reading order. The frames (canvas size, source window per page, horizontal shift)
+    are computed on the first run and written to `frames_path`; later runs reuse them unless `reframe`, so a
+    re-imaged page keeps the exact geometry of the OCR'd PDF. Returns (list of rendered TIFF paths, locked)."""
     pages = json.load(open(outdir + "/pages.json"))
     drop = set(drop)
-    pages = [p for p in pages if os.path.basename(p["file"])[:-4] not in drop]
-    refs, side_ref = build_refs(pages)
-    ws = [p["bbox"][2]-p["bbox"][0] for p in pages if p["bbox"]]; hs = [p["bbox"][3]-p["bbox"][1] for p in pages if p["bbox"]]
-    mw0 = np.median(ws); mh0 = np.median(hs)
-    rw = int(max(w for w in ws if w <= 1.12*mw0)); rh = int(max(h for h in hs if h <= 1.12*mh0))
-    cw, ch = rw + 2 * M, rh + 2 * M
+    pages = [p for p in pages if key(p) not in drop]
+    settings = {"drop": sorted(drop), "scale": scale, "centre": centre, "align": align or {}}
+    locked = bool(frames_path and os.path.exists(frames_path) and not reframe)
+    if locked:
+        F = json.load(open(frames_path))
+        if [f["key"] for f in F["pages"]] != [key(p) for p in pages]:
+            raise SystemExit("Error: page list differs from frames.json (drop list or raw scans changed); run with --reframe")
+        if F.get("settings") != settings:
+            raise SystemExit(f"Error: recipe geometry settings changed since frames.json {F.get('settings')} -> {settings}; run with --reframe")
+        cw, ch = F["canvas"]
+        frame = {f["key"]: f["ref"] for f in F["pages"]}
+        shifts_by_key = {f["key"]: f["shift"] for f in F["pages"]}
+        print(f"frames: locked ({frames_path})", file=sys.stderr)
+    else:
+        if only:
+            raise SystemExit("Error: --only needs an existing frames.json (run a full build first)")
+        refs, side_ref = build_refs(pages)
+        ws = [p["bbox"][2]-p["bbox"][0] for p in pages if p["bbox"]]; hs = [p["bbox"][3]-p["bbox"][1] for p in pages if p["bbox"]]
+        mw0 = np.median(ws); mh0 = np.median(hs)
+        rw = int(max(w for w in ws if w <= 1.12*mw0)); rh = int(max(h for h in hs if h <= 1.12*mh0))
+        cw, ch = rw + 2 * M, rh + 2 * M
+        frame = {}
+        for p in pages:
+            r = refs[(p["spread"], p["side"])]
+            frame[key(p)] = [int(r[0]), int(r[1]), int(r[0] + rw), int(r[1] + rh)]
     os.makedirs(tifdir, exist_ok=True)
     jobs = []
     for i, p in enumerate(pages, 1):
-        if only and os.path.basename(p["file"])[:-4] not in only: continue
-        r = refs[(p["spread"], p["side"])]
-        jobs.append((p, [r[0], r[1], r[0] + rw, r[1] + rh], cw, ch, f"{tifdir}/{i:03d}.tif", scale, bw_median))
+        if only and p["spread"] not in only: continue
+        jobs.append((p, frame[key(p)], cw, ch, f"{tifdir}/{i:03d}.tif", scale, bw_median))
     res = []
     with ProcessPoolExecutor() as ex:
         for k, r in enumerate(ex.map(render, jobs, chunksize=4), 1):
             res.append(r)
             if k % 25 == 0 or k == len(jobs): print(f"{k}/{len(jobs)}", file=sys.stderr, flush=True)
-    if centre:
+    tif_key = {f"{tifdir}/{i:03d}.tif": key(p) for i, p in enumerate(pages, 1)}
+    if locked:
+        shifts = {o: shifts_by_key[tif_key[o]] for o, _, _ in res}
+    elif centre:
         shifts = centre_shifts([(o, ext) for o, _, ext in res], cw, align or {})
-        with ProcessPoolExecutor() as ex:
-            lost = [x for x in ex.map(apply_shift, [(o, shifts[o], ext) for o, _, ext in res if shifts[o]], chunksize=4) if x]
-        if lost: print(f"shift clipped ink on {len(lost)} pages: {lost[:10]}", file=sys.stderr)
         print("shifts (px): " + ", ".join(f"{int(os.path.basename(o)[:3])}:{v:+d}" for o, v in shifts.items() if v != BODY_SHIFT[0]) + f"; body {BODY_SHIFT[0]:+d}", file=sys.stderr)
+    else:
+        shifts = {o: 0 for o, _, _ in res}
+    with ProcessPoolExecutor() as ex:
+        list(ex.map(apply_shift, [(o, shifts[o], ext) for o, _, ext in res if shifts[o]], chunksize=4))
+    if not locked and frames_path:
+        by_key = {tif_key[o]: v for o, v in shifts.items()}
+        F = {"canvas": [cw, ch], "settings": settings,
+             "pages": [{"key": key(p), "ref": frame[key(p)], "shift": by_key[key(p)]} for p in pages]}
+        with open(frames_path, "w") as f: json.dump(F, f, indent=0)
+        print(f"frames: written ({frames_path})", file=sys.stderr)
     bad = [(os.path.basename(o), c) for o, c, _ in res if c > 30]
     print(f"canvas {cw}x{ch}, {len(jobs)} pages, {len(bad)} pages with (>30px) ink outside frame: {bad[:20]}", file=sys.stderr)
-    return [o for o, _, _ in res]
+    return sorted(o for o, _, _ in res), locked

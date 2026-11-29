@@ -139,6 +139,9 @@ def split(rawdir, outdir, rot=270, only=None):
             out.extend(f.result()); done += 1
             if done % 10 == 0 or done == len(jobs):
                 print(f"{done}/{len(jobs)}", file=sys.stderr, flush=True)
+    pj = outdir + "/pages.json"
+    if only and os.path.exists(pj):   # partial re-split: keep the other spreads
+        out += [r for r in json.load(open(pj)) if r["spread"] not in only]
     out.sort(key=lambda r: (r["spread"], r["side"]))
-    json.dump(out, open(outdir + "/pages.json", "w"))
+    json.dump(out, open(pj, "w"))
     return out
