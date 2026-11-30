@@ -7,7 +7,7 @@ dependencies = [
     "numpy",
     "opencv-python-headless",
     "pillow",
-    "pikepdf",
+    "pikepdf[pdfa]",
     "pymupdf",
     "scipy",
     "lxml>=6.2.1",

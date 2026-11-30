@@ -1,0 +1,137 @@
+"""Link annotations and reader settings in the finished PDF, so it works in any reader without auto-linking.
+
+  - note links: each body note mark links to its note in the list, each note number links back to its mark.
+    Positions come from build/hocr/notes.tsv (ocrfix rules 7 and 4), in image pixels.
+  - URL links: the recipe's [[url]] entries (page = printed page number, uri = the URL as printed). The text layer
+    has OCR errors inside URLs (spaces, pdt, i for 1), so the URI is read from the page by a person and the build
+    only finds where it stands: the run of text-layer words that best matches it, one link per line (PDFium
+    hit-tests /Rect, so one box over two lines would also catch the text beside the URL). The build stops when a
+    URL-like word in the text layer has no entry, or an entry has no good match.
+  - reader settings: open with the outline shown, the title (not the file name) in the window bar, and the build
+    (bookscan commit, ocrfix VERSION) in xmp:CreatorTool.
+
+Every link has /F 4 (print: PDF/A requires it), no border, and /Dest [page /XYZ 0 top null] with a real null."""
+import difflib, re, subprocess, sys, time
+from pathlib import Path
+
+import pikepdf
+import pymupdf
+from pikepdf import Array, Dictionary, Name
+
+URLISH = re.compile(r"^\W*(https?:|www\.|doi:|doi\.org|10\.\d{4,9}/)", re.I)
+PAD = 1.5   # a note mark is about 2 pt wide: pad the hit area
+
+
+def squash(s):
+    return re.sub(r"\s+", "", s).lower()
+
+
+def find_url(words, uri):
+    """(ratio, first, last) of the run of words (pymupdf word tuples, reading order) that best matches `uri`."""
+    want = {squash(uri), squash(re.sub(r"^https?://", "", uri))}
+    best = (0, 0, 0)
+    for i, w in enumerate(words):
+        s = ""
+        for j in range(i, min(len(words), i + 12)):
+            s += squash(words[j][4])
+            r = max(difflib.SequenceMatcher(None, s, t, autojunk=False).ratio() for t in want)
+            if r > best[0]: best = (r, i, j)
+            if len(s) > max(map(len, want)) + 8: break
+    return best
+
+
+def line_rects(words):
+    """One rect per printed line over these words (x0, y0, x1, y1, top-left origin, points). Grouped by height, not
+    by the text layer's line numbers: tesseract can split one printed line in two (Rummens p253, eb83 URL)."""
+    rects = []
+    for w in words:
+        r = next((r for r in rects if min(r[3], w[3]) - max(r[1], w[1]) > 0.5 * (w[3] - w[1])), None)
+        if r is None: rects.append(list(w[:4]))
+        else: r[:] = [min(r[0], w[0]), min(r[1], w[1]), max(r[2], w[2]), max(r[3], w[3])]
+    return rects
+
+
+def provenance():
+    from .ocrfix import VERSION
+    repo = Path(__file__).resolve().parent.parent
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True).stdout.strip()
+    rev = git("rev-parse", "--short", "HEAD") or "unknown"
+    if git("status", "--porcelain", "--untracked-files=no"): rev += "-dirty"
+    return f"bookscan {rev} (ocrfix {VERSION})"
+
+
+def add_links(src, dst, notes_tsv, urls, label_start):
+    """Write `src` with the links and settings to `dst`; returns counts. Stops the build on an unmatched URL."""
+    t0 = time.time()
+    fz = pymupdf.open(src)
+    pdf = pikepdf.open(src)
+    H = [float(pg.mediabox[3]) for pg in pdf.pages]
+
+    def annot(p, r, action):   # p 0-based, r in points with a top-left origin
+        d = Dictionary(Type=Name.Annot, Subtype=Name.Link, F=4, Border=Array([0, 0, 0]),
+                       Rect=Array([r[0], H[p] - r[3], r[2], H[p] - r[1]]), **action)
+        pg = pdf.pages[p]
+        if "/Annots" not in pg.obj: pg.obj.Annots = Array()
+        pg.obj.Annots.append(pdf.make_indirect(d))
+
+    def dest(p, r):   # to the line, a little above it
+        return dict(Dest=Array([pdf.pages[p].obj, Name.XYZ, 0, H[p] - r[1] + 12, None]))
+
+    # note links, both ways
+    marks, notes = {}, {}
+    if Path(notes_tsv).is_file():
+        for row in Path(notes_tsv).read_text().splitlines()[1:]:
+            kind, v, p, *b = row.split("\t")
+            p = int(p) - 1
+            (marks if kind == "mark" else notes)[int(v)] = (p, [int(x) for x in b])
+    else:
+        print(f"links: no {notes_tsv} (OCR from before ocrfix 5), no note links", file=sys.stderr)
+    px = {}   # page -> points per image pixel, from the hOCR page box
+    hocr = Path(notes_tsv).parent
+    def scale(p):
+        if p not in px:
+            m = re.search(r"class=['\"]ocr_page['\"][^>]*bbox 0 0 (\d+) (\d+)", (hocr / f"{p + 1:06d}_ocr_hocr.hocr").read_text())
+            px[p] = float(pdf.pages[p].mediabox[2]) / int(m[1])
+        return px[p]
+    both = sorted(set(marks) & set(notes))
+    for v in both:
+        (mp, mb), (np_, nb) = marks[v], notes[v]
+        mr = [c * scale(mp) for c in mb]; nr = [c * scale(np_) for c in nb]
+        annot(mp, [mr[0] - PAD, mr[1] - PAD, mr[2] + PAD, mr[3] + PAD], dest(np_, nr))
+        annot(np_, [nr[0] - PAD, nr[1] - PAD, nr[2] + PAD, nr[3] + PAD], dest(mp, mr))
+    lone = sorted(set(marks) ^ set(notes))
+
+    # URL links from the recipe
+    words = {}
+    covered, bad = set(), []
+    nurl = 0
+    for u in urls:
+        p = int(u["page"]) - label_start
+        if p not in words: words[p] = fz[p].get_text("words", sort=False)
+        r, i, j = find_url(words[p], u["uri"])
+        if r < 0.85:
+            bad.append(f"page {u['page']}: {u['uri']} (best match {r:.2f}: "
+                       f"{' '.join(w[4] for w in words[p][i:j + 1])!r})")
+            continue
+        covered |= {(p, k) for k in range(i, j + 1)}
+        for rect in line_rects(words[p][i:j + 1]):
+            annot(p, rect, dict(A=Dictionary(S=Name.URI, URI=pikepdf.String(u["uri"]))))
+            nurl += 1
+    for p in range(len(fz)):   # every URL-like word must belong to a recipe entry
+        ws = words.get(p) or fz[p].get_text("words", sort=False)
+        bad += [f"page {p + label_start}: {w[4]!r} has no [[url]] entry in the recipe"
+                for k, w in enumerate(ws) if URLISH.match(w[4]) and (p, k) not in covered]
+    if bad:
+        print("links: URLs not linked:\n  " + "\n  ".join(bad), file=sys.stderr)
+        sys.exit(1)
+
+    # reader settings and provenance
+    if "/Outlines" in pdf.Root: pdf.Root.PageMode = Name.UseOutlines
+    pdf.Root.ViewerPreferences = Dictionary(DisplayDocTitle=True)
+    tool = provenance()
+    with pdf.open_metadata(set_pikepdf_as_editor=False) as m:
+        m["xmp:CreatorTool"] = tool
+    pdf.save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)
+    print(f"links: {len(both)} notes linked both ways, {nurl} URL links ({len(urls)} URLs), {tool}, "
+          f"{time.time() - t0:.1f}s" + (f"; marks or notes without a partner: {lone}" if lone else ""), file=sys.stderr)
+    return len(both), nurl

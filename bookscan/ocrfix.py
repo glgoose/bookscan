@@ -25,6 +25,16 @@ only replaced or inserted when a second reading of its own crop supports it, nev
      and shows a closing ’ in its ink gets its end rewritten from the ink: ’, then a dot on the baseline (.), a dot
      with a tail below it (,), or nothing. The marks are told apart by size and height against the word's x-height.
 
+  7. note marks in the body: small ink that sits raised in a text line (bottom well above the baseline, 0.35 to 0.9
+     x-height, no letter ink below it, not shaped like the book's own quotes, which are learnt from words the OCR
+     read as opening with \u2018) is read from a 4x crop by tesseract and Vision. The count 1, 2, 3 ... is aligned to
+     these candidates in reading order: a read of the number, a read that is part of it (the 2 of 27), or for an
+     unread mark an ink gap or line end after it; a number given on weak evidence is dropped when another candidate
+     between its neighbours fits as well. The number is glued to its word, as printed (fases.5): ink the OCR read as
+     part of the word (\u00b0, *, a false \u201d) is cut off by reading the word again up to the mark, and a closing
+     quote before it is written from the ink as in rule 6. Runs before rule 6; the body count lets rule 4 number a
+     last note the OCR could not read. Writes notes.tsv (mark and note positions) for the link step.
+
 Rules and their scores: tests/ocr/LOG.md. Change VERSION when a rule changes: it is part of the OCR digest."""
 import os, re, subprocess, sys, tempfile, unicodedata
 from concurrent.futures import ProcessPoolExecutor
@@ -38,7 +48,7 @@ from lxml import etree
 from PIL import Image
 from scipy import ndimage
 
-VERSION = "4"
+VERSION = "5"
 THRESH = 90
 NS = "{http://www.w3.org/1999/xhtml}"
 TR = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-"})
@@ -136,11 +146,12 @@ def baseline(line, x):
     return b[3] + (float(m[2]) + float(m[1]) * (x - b[0]) if m else 0)
 
 
-def ink_end(ink, w):
+def ink_end(ink, w, box=None, pad=4):
     """Marks in the right end of a word: (closing quote, '.' or ',' or '', exclamation bar), or None without letters.
-    Sizes are in the word's x-height (median height of letters standing on the baseline)."""
-    x0, y0, x1, _ = bbox(w); bl = round(baseline(w.getparent(), x1)); top = max(0, y0 - 4)
-    lab, _ = ndimage.label(ink[top:bl + 16, x0:x1 + 4])
+    Sizes are in the word's x-height (median height of letters standing on the baseline). `box` replaces the word's
+    own box, `pad` is how far right of it the ink is looked at."""
+    x0, y0, x1, _ = box or bbox(w); bl = round(baseline(w.getparent(), x1)); top = max(0, y0 - 4)
+    lab, _ = ndimage.label(ink[top:bl + 16, x0:x1 + pad])
     comps = [(xs.start + x0 - x1, xs.stop + x0 - x1, ys.start + top - bl, ys.stop + top - bl, int((lab[ys, xs] == i).sum()))
              for i, (ys, xs) in enumerate(ndimage.find_objects(lab), 1)]
     letters = [c[3] - c[2] for c in comps if c[4] > 80 and abs(c[3]) <= 3]
@@ -223,7 +234,7 @@ def mark_slots(ink, words, col, med):
     return out
 
 
-def number_marks(slots, known, reads):
+def number_marks(slots, known, reads, upto=0):
     """Counted numbers for the slots (index -> number) from the known marks (index -> number read by the OCR) and
     the engine reads (index -> set of numbers read). See rule 4 in the module docstring."""
     known = {**{i: next(iter(r)) for i, r in reads.items() if len(r) == 1}, **known}   # an engine read where OCR has none
@@ -243,7 +254,7 @@ def number_marks(slots, known, reads):
             if i + off[first] < 1 or (i + off[first]) not in reads[i]: break
             out[i] = i + off[first]
     for i in range(last, len(slots)):
-        if i > last and (i + off[last]) not in reads[i]: break
+        if i > last and (i + off[last]) not in reads[i] and i + off[last] > upto: break
         out[i] = i + off[last]
     return out
 
@@ -275,18 +286,25 @@ def blobs(ink, words, line, cx0, cx1, gap=12):
     return out
 
 
-def fix_marks(docs, words, img, lang, ex, changes):
-    """Rule 4: number the note marks in `docs` (page -> (file, tree)) in place, appending to `changes`."""
+def list_slots(docs, words, img):
+    """The mark column and the (page, bbox) of every note-list mark in reading order, on pages with three or more."""
     col = mark_column(docs, words, img)
-    slots = []   # (page, bbox) of every mark in reading order, on pages with three or more
+    slots = []
     if col:
-        import statistics
         for p, (_, d) in docs.items():
             ws = [bbox(w) for w in d.findall(f".//{NS}span[@class='ocrx_word']")]
             if not ws: continue
             med = statistics.median(b[3] - b[1] for b in ws)
             found = mark_slots(np.array(page_image(img[p])) < 128, ws, col, med)
             if len(found) >= 3: slots += [(p, b) for b in found]
+    return col, slots
+
+
+def fix_marks(docs, words, img, lang, ex, changes, upto=0):
+    """Rule 4: number the note marks in `docs` (page -> (file, tree)) in place, appending to `changes`. `upto` is
+    the number of notes counted in the body (rule 7). Returns [(page, bbox, number)]."""
+    col, slots = list_slots(docs, words, img)
+    nums = {}
     if slots:
         def over(w, b): return bbox(w)[0] < b[2] + 3 and b[0] - 3 < bbox(w)[2] and bbox(w)[1] < b[3] and b[1] < bbox(w)[3]
         at = []
@@ -296,7 +314,7 @@ def fix_marks(docs, words, img, lang, ex, changes):
         known = {i: int(n(w.text)) for i, w in enumerate(at) if w is not None and n(w.text or "").isdigit()}
         reads = {i: {int(x) for x in map(n, r) if x.isdigit()}
                  for i, r in enumerate(ex.map(read_mark, [(img[p], b, lang) for p, b in slots]))}
-        nums = number_marks(slots, known, reads)
+        nums = number_marks(slots, known, reads, upto)
         for i, v in nums.items():
             (p, b), w, t = slots[i], at[i], str(v)
             if w is not None:
@@ -316,6 +334,204 @@ def fix_marks(docs, words, img, lang, ex, changes):
             else: e.tail = kids[pos - 1].tail if kids else None
             changes.append((p, *b, "", 0, t, 90))
         print(f"ocrfix: {len(slots)} note marks, {len(known)} read, {len(nums)} numbered", file=sys.stderr)
+    return [(slots[i][0], slots[i][1], v) for i, v in sorted(nums.items())]
+
+
+# ---- rule 7: note marks in the body text ----
+
+LINE = re.compile(r"baseline ([-\d.]+) ([-\d]+); x_size ([\d.]+); x_descenders ([\d.]+); x_ascenders ([\d.]+)")
+SHAPE = (12, 16)
+
+
+def shape(m):
+    """A glyph mask on a fixed grid, zero mean, unit norm (for normalised correlation)."""
+    a = np.array(Image.fromarray((m * 255).astype(np.uint8)).resize(SHAPE, Image.Resampling.BILINEAR)) / 255.
+    a = a - a.mean()
+    return a / (np.sqrt((a * a).sum()) + 1e-9)
+
+
+def quote_shapes(words, img, most=300):
+    """The book's own quote shapes: the first glyph of words the OCR read as opening with \u2018 (confidence 90 or
+    more), averaged; the closing \u2019 is the same glyph turned 180 degrees. None when the book has too few."""
+    got = []
+    for p, ws in words.items():
+        ink = None
+        for w in ws:
+            if not (w.text or "").startswith("\u2018") or conf(w) < 90 or len(got) >= most: continue
+            if ink is None: ink = np.array(page_image(img[p])) < 128
+            x0, y0, x1, y1 = bbox(w)
+            box = ink[y0:y1, x0:x1]
+            lab, _ = ndimage.label(ndimage.binary_dilation(box, np.ones((5, 1), bool)))
+            lab = lab * box
+            cs = [(s[1].start, i, s) for i, s in enumerate(ndimage.find_objects(lab), 1)
+                  if s is not None and (lab[s] == i).sum() >= 12 and s[0].stop - s[0].start < 0.6 * (y1 - y0)]
+            if cs:
+                _, i, s = min(cs, key=lambda c: c[0])
+                got.append(shape(lab[s] == i))
+    if len(got) < 10: return None
+    t = np.mean(got, axis=0)
+    return np.stack([t, t[::-1, ::-1]])
+
+
+def raised(a):
+    """Rule 7 candidates on one page: clusters of small ink that sit raised in a text line (bottom well above the
+    baseline, 0.35 to 0.9 x-height tall, no letter ink below in the x-height band) and are not a quote.
+    Returns (line id, bbox, right gap in px or None at the line end)."""
+    tif, lines, quotes = a
+    im = np.array(page_image(tif)) < 128
+    out = []
+    for lid, (x0, y0, x1, y1), off, xs, desc, asc in lines:
+        base = y1 + off
+        xh = xs - desc - asc
+        if xh < 10: continue
+        x1 = min(im.shape[1] - 1, x1 + 40)   # a mark at the line end lies outside the line box
+        band = im[y0:y1 + 1, x0:x1 + 1]
+        # glyphs broken in print (a 2 in two pieces): label on a mask closed vertically, measure the ink itself
+        lab, _ = ndimage.label(ndimage.binary_dilation(band, np.ones((5, 1), bool)))
+        lab = lab * band
+        comps = []
+        for i, s in enumerate(ndimage.find_objects(lab), 1):
+            if s is None: continue
+            cy0, cy1, cx0, cx1 = y0 + s[0].start, y0 + s[0].stop, x0 + s[1].start, x0 + s[1].stop
+            h = cy1 - cy0
+            if (lab[s] == i).sum() < 12 or cy1 > base - 0.4 * xh or h > 0.9 * xh or h < 0.35 * xh: continue
+            if im[int(base - 0.45 * xh):int(base) - 1, max(0, cx0 - 1):cx1 + 1].any(): continue
+            if quotes is not None and (quotes * shape(lab[s] == i)).sum(axis=(1, 2)).max() >= 0.7: continue
+            comps.append([cx0, cy0, cx1, cy1])
+        cl = []
+        for c in sorted(comps):   # two-digit marks are two components a few px apart
+            if cl and c[0] - cl[-1][2] <= 6:
+                b = cl[-1]; cl[-1] = [b[0], min(b[1], c[1]), max(b[2], c[2]), max(b[3], c[3])]
+            else:
+                cl.append(c)
+        for b in cl:   # the ink gap to the right, in the letter band of the line
+            right = im[y0:int(base), b[2]:min(im.shape[1], b[2] + 40)].any(axis=0)
+            gap = int(np.argmax(right)) if right.any() else None
+            out.append((lid, tuple(b), gap))
+    return out
+
+
+def fit(v, read, strong):
+    """How well a candidate supports note number v: 3 an engine read v, 2 a read is part of v (the 2 of a 27),
+    1 nothing was read but the mark stands apart (ink gap or line end); None when it contradicts v."""
+    if v in read: return 3
+    if any(str(r) in str(v) for r in read): return 2
+    return 1 if strong and not read else None
+
+
+def number_body(read, strong, skip=2, miss=2):
+    """Note numbers 1, 2, 3 ... for rule 7 candidates in reading order (index -> number): the best alignment of the
+    count to the candidates, scored by `fit`, minus `miss` per number left without a candidate (at most `skip` in a
+    row). The count ends on a read number. A number given on weaker evidence (fit < 3) is dropped when another
+    candidate between its neighbours fits it as well."""
+    m = len(read)
+    best = {}   # v -> (score, i) best chain so far whose last number is v at a candidate before the current one
+    dp, back = {}, {}
+    for i in range(m):
+        new = {}
+        for v in range(1, m + 1):
+            f = fit(v, read[i], strong[i])
+            if f is None: continue
+            opts = [(-(v - 1) * miss, None)] if v - 1 <= skip else []
+            opts += [(best[u][0] - (v - u - 1) * miss, (best[u][1], u)) for u in range(max(1, v - 1 - skip), v) if u in best]
+            if not opts: continue
+            sc, prev = max(opts, key=lambda o: o[0])
+            new[v] = (sc + f, prev)
+        for v, (sc, prev) in new.items():
+            dp[i, v], back[i, v] = sc, prev
+            if v not in best or sc > best[v][0]: best[v] = (sc, i)
+    ends = [(sc, i, v) for (i, v), sc in dp.items() if v in read[i]]
+    if not ends: return {}
+    _, i, v = max(ends)
+    out = {}
+    while True:
+        out[i] = v
+        if back[i, v] is None: break
+        i, v = back[i, v]
+    at = {v: i for i, v in out.items()}
+    for i, v in list(out.items()):
+        f = fit(v, read[i], strong[i])
+        if f == 3: continue
+        lo, hi = at.get(v - 1, -1), at.get(v + 1, m)
+        if any((fit(v, read[j], strong[j]) or 0) >= f for j in range(lo + 1, hi) if j != i): del out[i]
+    return out
+
+
+def page_lines(d):
+    out = []
+    for ln in d.findall(f".//{NS}span[@class='ocr_line']"):
+        m = LINE.search(ln.get("title") or "")
+        if m: out.append((ln.get("id"), bbox(ln), *map(float, m.groups()[1:])))
+    return out
+
+
+def read_cut(a):
+    path, bb, lang = a
+    c = crop(path, bb)
+    return tess(c, 8, lang)[0], vision(c)
+
+
+def set_box(e, b):
+    e.set("title", re.sub(r"bbox \d+ \d+ \d+ \d+", "bbox {} {} {} {}".format(*b), e.get("title")))
+
+
+def fix_body_marks(docs, words, img, lang, ex, changes, pages):
+    """Rule 7: find, number and write the note marks in the body text of `pages`. Returns [(page, bbox, number)]."""
+    q = quote_shapes(words, img)
+    found = [(p, *c) for p, cs in zip(pages, ex.map(raised, [(img[p], page_lines(docs[p][1]), q) for p in pages]))
+             for c in cs]
+    digits = lambda s: re.sub(r"\D", "", s or "")
+    reads = [{int(x) for x in map(digits, r) if x and len(x) <= 3}
+             for r in ex.map(read_mark, [(img[p], b, lang) for p, _, b, _ in found], chunksize=4)]
+    nums = number_body(reads, [g is None or g >= 6 for *_, g in found])
+    todo = []   # (page, line, mark bbox, number, base word, words read as the mark itself)
+    for i, v in sorted(nums.items()):
+        p, lid, b, _ = found[i]
+        ln = next(l for l in docs[p][1].iter(f"{NS}span") if l.get("id") == lid)
+        ws = [w for w in ln if w.get("class") == "ocrx_word"]
+        junk = [w for w in ws if bbox(w)[0] >= b[0] - 3 and bbox(w)[2] <= b[2] + 4]
+        before = [w for w in ws if w not in junk and bbox(w)[0] < b[0]]
+        todo.append((p, ln, b, v, max(before, key=lambda w: bbox(w)[0]) if before else None, junk))
+    # a word box that covers the mark holds its ink in the text: read the word again up to the mark
+    cut = [(k, (img[t[0]], (*bbox(t[4])[:2], t[2][0], bbox(t[4])[3]), lang)) for k, t in enumerate(todo)
+           if t[4] is not None and bbox(t[4])[2] > t[2][0] + 1]
+    cuts = dict(zip((k for k, _ in cut), ex.map(read_cut, [a for _, a in cut])))
+    fallback, ink = 0, {}
+    for k, (p, ln, b, v, w, junk) in enumerate(todo):
+        for j in junk:
+            changes.append((p, *bbox(j), j.text, conf(j), "", 0))
+            prev = j.getprevious()
+            if prev is not None: prev.tail = j.tail
+            else: ln.text = (ln.text or "") + (j.tail or "")
+            ln.remove(j)
+        if w is None:
+            e = etree.Element(f"{NS}span", {"class": "ocrx_word", "id": f"{ln.get('id')}_mark{b[0]}",
+                                            "title": f"bbox {b[0]} {b[1]} {b[2]} {b[3]}; x_wconf 90"})
+            e.text, e.tail = str(v), " "
+            ln.insert(0, e)
+            changes.append((p, *b, "", 0, str(v), 90))
+            continue
+        o = w.text or ""
+        core = o
+        if k in cuts:
+            t, vi = (x.strip() for x in cuts[k])
+            pre = [x for x in (t, vi) if x and len(n(x)) < len(n(o)) and n(o).startswith(n(x))]
+            stem = lambda x: re.sub(r"\W+$", "", n(x))
+            if t and n(t) == n(vi): core = t
+            elif pre: core = o[:len(max(pre, key=len))]   # the read stops where the mark starts: keep the OCR's letters
+            elif stem(t) and stem(t) == stem(vi): core = t   # same letters, the end is taken from the ink below
+            else: fallback += 1; print(f"  p{p} {o!r}: cut reads {t!r} / {vi!r}, kept", file=sys.stderr)
+            # a closing quote before the mark, with a period or comma tucked under it (rule 6's ink reading)
+            if ink.get(p) is None: ink[p] = np.array(page_image(img[p])) < 128
+            e = ink_end(ink[p], w, (*bbox(w)[:2], b[0], bbox(w)[3]), pad=0)
+            if e and e[0]: core = quote_end(core, e) or core
+        ob = bbox(w)
+        changes.append((p, *ob, o, conf(w), core + str(v), conf(w)))
+        set_word(w, core + str(v), conf(w))
+        set_box(w, (ob[0], min(ob[1], b[1]), max(ob[2], b[2]), max(ob[3], b[3])))
+    print(f"ocrfix: {len(found)} raised marks in the body, {len(nums)} numbered as notes"
+          f" ({len(cuts)} word ends re-read, {fallback} kept as read)", file=sys.stderr, flush=True)
+    return [(found[i][0], found[i][2], v) for i, v in sorted(nums.items())]
 
 
 def correct(wd, tifs, lang="nld", jobs=None):
@@ -400,6 +616,13 @@ def correct(wd, tifs, lang="nld", jobs=None):
             changes.append((p, *bbox(w), w.text, conf(w), new, conf(w))); set_word(w, new, conf(w)); k += 1
     print(f"ocrfix: {len(yrs)} year-like tokens, {k} read as four-digit years", file=sys.stderr, flush=True)
 
+    # 7. note marks in the body (before 6: a closing quote's ink check must not see the mark)
+    lp = {p for p, _ in list_slots(docs, words, img)[1]}
+    body = [p for p in docs if words[p] and p not in lp]
+    marks = fix_body_marks(docs, words, img, lang, ex, changes, body)
+    vals = sorted(v for *_, v in marks)
+    upto = vals[-1] if vals and vals == list(range(1, len(vals) + 1)) else 0
+
     # 6. closing quotes with a tucked-in period or comma (ink only, no reading engine)
     k = 0
     for p, (_, d) in docs.items():
@@ -420,8 +643,12 @@ def correct(wd, tifs, lang="nld", jobs=None):
     print(f"ocrfix: {k} closing quotes rewritten from their ink", file=sys.stderr, flush=True)
 
     # 4. note numbers
-    fix_marks(docs, words, img, lang, ex, changes)
+    notes = fix_marks(docs, words, img, lang, ex, changes, upto)
     ex.shutdown()
+    with open(wd / "notes.tsv", "w", encoding="utf-8") as fh:   # for the link step (bookscan/links.py)
+        fh.write("kind\tnumber\tpage\tx0\ty0\tx1\ty1\n")
+        for kind, rows in (("mark", marks), ("note", notes)):
+            for p, b, v in rows: fh.write(f"{kind}\t{v}\t{p}\t" + "\t".join(map(str, b)) + "\n")
 
     for p in {c[0] for c in changes}:
         f, d = docs[p]

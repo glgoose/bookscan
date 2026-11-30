@@ -18,3 +18,40 @@ scale       = 1.0       # 1.0 = 300 dpi
 bw_median   = true      # 3x3 median on the 1-bit page (smaller JBIG2)
 centre      = true      # centre the median body block; narrow pages keep the side they hug
 # [pdf.align]           # per-page override (1-based): "left", "right", "centre", "body"
+
+# URLs as printed (page = printed page number). The text layer has OCR errors inside URLs, so each URI was read
+# from the page image (N-VA PDF/beginselverklaring0.1.pdf checked in the Wayback Machine); the build finds where it
+# stands and stops on a URL-like word without an entry here. A line-end hyphen inside a URL is part of it.
+[[url]]
+page = 249
+uri  = "http://www.economist.com/news/essays/21596796-democracy-was-most-successful-political-idea-20th-century-why-has-it-run-trouble-and-what-can-be-do"
+[[url]]
+page = 251
+uri  = "https://www.n-va.be/sites/default/files/documents/PDF/beginselverklaring0.1.pdf"
+[[url]]
+page = 251
+uri  = "http://www.knack.be/nieuws/belgie/bart-de-wever-wil-grondwet-negeren-voor-confederalisme/article-normal-50542.html"
+[[url]]
+page = 251
+uri  = "http://deredactie.be/cm/vrtnieuws/politiek/1.1122934"
+[[url]]
+page = 252
+uri  = "http://ec.europa.eu/economy_finance/publications/economic_paper/2013/pdf/ecp491_en.pdf"
+[[url]]
+page = 252
+uri  = "http://www.mpifg.de/pu/mpifg_dp/dp14-21.pdf"
+[[url]]
+page = 253
+uri  = "http://www.languageknowledge.eu"
+[[url]]
+page = 253
+uri  = "http://ec.europa.eu/public_opinion/archives/eb/eb83/eb83_citizen_en.pdf"
+[[url]]
+page = 254
+uri  = "http://www.pelckmansuitgevers.be"
+[[url]]
+page = 254
+uri  = "http://www.intertext.be"
+[[url]]
+page = 254
+uri  = "http://www.reprobel.be"

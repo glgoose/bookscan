@@ -45,6 +45,13 @@ def set_labels(src, dst, start, book):
         pdf.save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)
 
 
+def pdfa(path):
+    """Report whether `path` still passes PDF/A-2B (pikepdf's validator, as ocrmypdf uses it)."""
+    from pikepdf.pdfa import validate_written
+    r = validate_written(str(path), "2b")
+    print(f"PDF/A-2B: {'passed' if r.passed else 'FAILED'}" + ("" if r.passed else f" {r.findings}"), file=sys.stderr)
+
+
 # tessdata_best, measured 2026-11-29 (tests/ocr): better on small marks, equal on body text. Oversampling and
 # upscaling fix more small marks but add 13-15 spelling errors per 10k words of body text, so they are not used.
 BEST_URL = "https://github.com/tesseract-ocr/tessdata_best/raw/main/{}.traineddata"
@@ -87,7 +94,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     work = book_dir / "build"
     out, tif = work / "out", work / "tif"
     frames, state_f = work / "frames.json", work / "state.json"
-    raw, ocr, lab, final = (work / n for n in ("raw.pdf", "ocr.pdf", "labelled.pdf", "final.pdf"))
+    raw, ocr, lab, toc, final = (work / n for n in ("raw.pdf", "ocr.pdf", "labelled.pdf", "toc.pdf", "final.pdf"))
     rawdir = book_dir / sc["raw"]
     stamp = out / "pages.json"
     newest_raw = max(p.stat().st_mtime for p in rawdir.glob("r-*.jpg"))
@@ -127,8 +134,12 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
         raw.unlink()
         state_f.write_text(json.dumps({"ocr": ocr_key}))
     set_labels(ocr, lab, pf["label_start"], b)
-    run(["pdftoc-add", lab, book_dir / pf["toc"], "-o", final])
+    run(["pdftoc-add", lab, book_dir / pf["toc"], "-o", toc])
     lab.unlink()
+    from .links import add_links
+    add_links(toc, final, work / "hocr" / "notes.tsv", r.get("url", []), pf["label_start"])
+    toc.unlink()
+    pdfa(final)
     from .check import acceptance
     flagged, _ = acceptance(str(final), str(work))
     if flagged:

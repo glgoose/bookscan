@@ -149,6 +149,29 @@ The face tucks a period or comma under a closing ’, so ’. and ’, print as 
 - Seen on the held-out sheet, not tuned on: p147 'elite:' -> 'elite’,' is a rule 1 change from round 10
   (psm 8 read), the page has elite’. (wrong before, wrong after).
 
+## Round 14: note marks in the body, and links (2026-11-30)
+
+The superscript note marks in the body were not in the text layer as numbers: 3 of 87 had the right digits, the
+other 84 were junk glued to the word (°, *, a false ’ or ”) or nothing. Needed for note links, so it went into
+ocrfix (rule 7) rather than a detector in the link step: text layer, gold and links all gain.
+
+- Detector: ink components in the line band that sit raised (bottom above baseline - 0.4 x-height, 0.35 to 0.9
+  x-height tall, no letter ink below), not shaped like the book's own quotes. The quote template is learnt per
+  book from the first glyph of words read as opening with ‘ (0.4 s); the hand template it replaced correlates
+  0.76 to 0.79 with it. 122 candidates, all 87 true marks among them, 33 false.
+- Numbering: the count 1..N aligned to the candidates (dynamic programming over read, part-read, or unread with a
+  gap); 87/87 right, 0 wrong, 0 false candidates numbered (checked against the hand truth after the full build).
+- Text: the mark is glued to its word as printed (fases.5); junk is cut off by re-reading the word up to the mark
+  (two engines agree, else the OCR's own prefix or stem), and a closing quote before the mark comes from the ink
+  as in rule 6. All 87 rewrites checked on a contact sheet against the image.
+- Rule 4 takes the body count: note 87 (unread in the list) is now inserted, notes 1-87 in sequence.
+- Gold 32 -> 28 character errors (body 15 -> 11), no regressions. Regress 0 px.
+- Rule 7 alone: 11-13 s on 8 cores (detection about 2.5 s, the rest 4x crop reads and word re-reads).
+- Links (bookscan/links.py, after pdftoc-add): 87 note links each way and 22 URL links (11 recipe URLs, one
+  annotation per printed line), 3.6 s. pdf.js 4.10.38 and macOS PDFKit: 87/87/22, 0 dead. PDF/A-2B still passes
+  (validator 0.9 s); the render phase now pins `output_type=pdfa-2`, internal backend.
+- Full build with OCR: 3 min 59 s (round 13: 3 min 7 s). Rule 7, links and the PDF/A check add about 18 s of that; the rest is run-to-run variance in the tesseract phase (rounds 11 and 12 differed by 35 s with a 1.5 s step). Build with OCR reused: 32-35 s.
+
 ## TODO: a local LLM, once there is a machine for it
 
 On this M1 with 8 GB, gemma3:1b (ollama) as a line corrector took gold from 103 to 3010 character errors (0 lines
