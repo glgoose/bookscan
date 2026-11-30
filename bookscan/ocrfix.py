@@ -103,7 +103,7 @@ class VisionError(RuntimeError):
 
 
 def vision_selftest():
-    """Read a rendered word; stop the build when accurate recognition fails (a reboot has fixed this before)."""
+    """Read a rendered word; stop the build when accurate recognition fails; a restart of the Mac is the first thing to try."""
     from PIL import ImageDraw, ImageFont
     img = Image.new("L", (600, 120), 255)
     ImageDraw.Draw(img).text((20, 20), "Hello world", fill=0, font=ImageFont.load_default(size=64))
