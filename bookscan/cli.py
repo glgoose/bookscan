@@ -31,7 +31,8 @@ ISO639_1 = {"nld": "nl", "eng": "en", "deu": "de", "fra": "fr", "spa": "es", "it
 
 def set_labels(src, dst, start, book):
     """Decimal page labels, numbering `start` on the first PDF page (as the prototype labels.py), and the
-    document metadata from recipe [book]. Set here, not in OCR: ocrmypdf's render phase builds its own options and
+    document metadata from recipe [book] (title, author, subject, keywords, lang; optional publisher, year, isbn,
+    rights, which go to XMP only: PDF/A-2B allows dc: but not prism:, measured 2026-11-30). Set here, not in OCR: ocrmypdf's render phase builds its own options and
     wrote an empty Info dict, and a cached ocr.pdf would keep it (2026-11-30). pikepdf mirrors XMP into Info."""
     lang = book.get("lang", "nld").split("+")[0]
     lang = ISO639_1.get(lang, lang)
@@ -42,6 +43,10 @@ def set_labels(src, dst, start, book):
             m["dc:title"], m["dc:creator"] = book["title"], [book["author"]]
             m["dc:description"], m["pdf:Keywords"] = book["subject"], book["keywords"]
             m["dc:language"] = [lang]
+            if "publisher" in book: m["dc:publisher"] = [book["publisher"]]
+            if "year" in book: m["dc:date"] = [str(book["year"])]
+            if "isbn" in book: m["dc:identifier"] = f"urn:isbn:{book['isbn']}"
+            if "rights" in book: m["dc:rights"] = book["rights"]
         pdf.save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)
 
 
@@ -108,8 +113,9 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
                                 bw_median=pf.get("bw_median", True), centre=pf.get("centre", True),
                                 align=pf.get("align", {}), only=only, frames_path=str(frames), reframe=reframe)
     tifs = sorted(str(p) for p in tif.glob("*.tif"))
-    # OCR is valid for one frame geometry and one set of OCR inputs (language, metadata)
-    ocr_key = digest(frames.read_text(), b, "tessdata_best", "ocrfix", OCRFIX)
+    # OCR is valid for one frame geometry and one set of OCR inputs (language, models, ocrfix). Not the rest of
+    # [book]: metadata is set at the labels step, so a new recipe field must not cost an OCR run.
+    ocr_key = digest(frames.read_text(), b.get("lang", "nld"), "tessdata_best", "ocrfix", OCRFIX)
     state = json.loads(state_f.read_text()) if state_f.exists() else {}
     if locked and ocr.exists() and state.get("ocr") == ocr_key:
         nums = {int(Path(t).stem) for t in rendered}
@@ -127,7 +133,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
         py = Path(shutil.which("ocrmypdf")).read_text(errors="replace").splitlines()[0][2:].strip()
         phase = [py, Path(__file__).with_name("ocrphase.py")]
         shutil.rmtree(hocr, ignore_errors=True)
-        run([*phase, "hocr", raw, hocr, lang, jobs, b["title"], b["author"], b["subject"], b["keywords"]])
+        run([*phase, "hocr", raw, hocr, lang, jobs])
         from .ocrfix import correct
         correct(hocr, tifs, lang, jobs)
         run([*phase, "render", hocr, ocr, jobs])
@@ -155,7 +161,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     cp = sub.add_parser("check", help="acceptance check on a PDF: pen residue per page (0.5 inch; --short adds a 0.2 inch run)")
     cp.add_argument("pdf")
-    cp.add_argument("--short", action="store_true", help="also run the 0.2 inch short-residue check (noisy on Rummens: 13 pages)")
+    cp.add_argument("--short", action="store_true", help="also run the 0.2 inch short-residue check (noisy: flags pages without residue, tests/ocr/LOG.md)")
     cp.add_argument("--report-dir", default=None, help="where the contact sheet goes (default: next to the PDF)")
     bp = sub.add_parser("build", help="build the PDF from <book-dir>/recipe.toml")
     bp.add_argument("book_dir")

@@ -5,6 +5,10 @@ author   = "Stefan Rummens"
 subject  = "Pelckmans Pro, 2016. ISBN 9789463370240"
 keywords = "democratie, populisme, technocratie, politieke filosofie"
 lang     = "nld"
+publisher = "Pelckmans Pro"        # imprint p254
+year     = 2016
+isbn     = "9789463370240"          # imprint: ISBN 97894 6337 024 0
+rights   = "© 2016, Stefan Rummens en Pelckmans Pro"
 
 [scan]
 raw      = "raw"        # r-*.jpg, one spread per file

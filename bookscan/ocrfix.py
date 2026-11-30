@@ -30,13 +30,23 @@ only replaced or inserted when a second reading of its own crop supports it, nev
      read as opening with \u2018) is read from a 4x crop by tesseract and Vision. The count 1, 2, 3 ... is aligned to
      these candidates in reading order: a read of the number, a read that is part of it (the 2 of 27), or for an
      unread mark an ink gap or line end after it; a number given on weak evidence is dropped when another candidate
-     between its neighbours fits as well. The number is glued to its word, as printed (fases.5): ink the OCR read as
+     between its neighbours fits as well. The number is glued to its word, as printed (word.5): ink the OCR read as
      part of the word (\u00b0, *, a false \u201d) is cut off by reading the word again up to the mark, and a closing
      quote before it is written from the ink as in rule 6. Runs before rule 6; the body count lets rule 4 number a
      last note the OCR could not read. Writes notes.tsv (mark and note positions) for the link step.
+  8. word boxes: tesseract can give a word a box that runs over the next word on the printed line (an italic
+     word over the next one, a URL over the rest of its line), which breaks selection and highlighting. When the
+     overlap is most of the next word, the box is trimmed to its last ink before the next word starts. When it is
+     small, the words interlock (a hook of f or J over or under the next glyph) or one box starts on the other
+     word's last glyph, so the boxes end and start at the word space: the widest run of blank columns near the
+     overlap in the middle band of the line.
+     A word with a brace over the word before it ("(red.)," + "},") is read together with that word by Vision
+     (alone it reads nothing); when Vision gives the first word's text, or the two with brackets for braces, the
+     pair becomes that one word with their union box.
+     changes.tsv lists a trimmed box as old text = new text, with the old box. Runs last.
 
 Rules and their scores: tests/ocr/LOG.md. Change VERSION when a rule changes: it is part of the OCR digest."""
-import os, re, subprocess, sys, tempfile, unicodedata
+import bisect, os, re, subprocess, sys, tempfile, unicodedata
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
@@ -48,7 +58,7 @@ from lxml import etree
 from PIL import Image
 from scipy import ndimage
 
-VERSION = "5"
+VERSION = "6"
 THRESH = 90
 NS = "{http://www.w3.org/1999/xhtml}"
 TR = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-"})
@@ -475,6 +485,65 @@ def set_box(e, b):
     e.set("title", re.sub(r"bbox \d+ \d+ \d+ \d+", "bbox {} {} {} {}".format(*b), e.get("title")))
 
 
+BRACE = re.compile(r"[{}]")
+
+
+def fix_boxes(docs, img, ex, changes):
+    """Rule 8: word boxes that run over the next word, and braces read for brackets. Returns (boxes, words) changed."""
+    nb = nw = 0
+    pairs = []   # a brace word over the word before it: read the two together
+    for p, (_, d) in docs.items():
+        for b in d.iter(f"{NS}span"):
+            a = b.getprevious()
+            if (b.get("class") == "ocrx_word" and BRACE.search(b.text or "") and a is not None
+                    and a.get("class") == "ocrx_word" and bbox(b)[0] < bbox(a)[2]):
+                pairs.append((p, a, b))
+    unions = [tuple(f(x, y) for f, x, y in zip((min, min, max, max), bbox(a), bbox(b))) for _, a, b in pairs]
+    for (p, a, b), u, v in zip(pairs, unions, ex.map(read_vision, [(img[p], u) for (p, _, _), u in zip(pairs, unions)])):
+        v, ta = n(v or ""), n(a.text or "")
+        if v in (ta, ta + n(b.text).replace("{", "(").replace("}", ")")):
+            changes.append((p, *bbox(a), a.text, conf(a), v, conf(a))); changes.append((p, *bbox(b), b.text, conf(b), "", 0))
+            set_word(a, v, conf(a)); set_box(a, u); a.tail = b.tail; b.getparent().remove(b); nw += 1
+    for p, (_, d) in docs.items():
+        ws = sorted((w for w in d.iter(f"{NS}span") if w.get("class") == "ocrx_word"), key=lambda w: bbox(w)[0])
+        box = [bbox(w) for w in ws]
+        x0s = [b[0] for b in box]
+        ink = None
+        for k, (a, A) in enumerate(zip(ws, box)):
+            # the leftmost later word on the same printed line that starts inside this box
+            m = next((m for m in range(k + 1, bisect.bisect_left(x0s, A[2])) if box[m][0] > A[0]
+                      and min(A[3], box[m][3]) - max(A[1], box[m][1]) > 0.3 * min(A[3] - A[1], box[m][3] - box[m][1])), None)
+            if m is None: continue
+            b, B = ws[m], box[m]
+            if ink is None: ink = np.array(page_image(img[p])) < 128
+            y0, y1 = max(A[1], B[1]), min(A[3], B[3])
+            if A[2] - B[0] < 0.5 * (B[2] - B[0]):
+                # a small overlap: the words interlock (a hook over or under the next glyph) or one box starts on
+                # the other word's last glyph, so neither box can be trimmed to its own ink alone. The word space
+                # is the widest run of blank columns near the overlap in the middle band of the line (no ascenders,
+                # descenders or hooks there); the boxes end and start at its edges.
+                h = y1 - y0
+                lo, hi = max(A[0] + 1, B[0] - h // 3), min(B[2] - 1, A[2] + h // 3)
+                blank = ~ink[y0 + h // 3:y1 - h // 4, lo:hi].any(axis=0)
+                runs, s0 = [], None
+                for c, e in enumerate([*blank, False]):
+                    if e and s0 is None: s0 = c
+                    elif not e and s0 is not None: runs.append((c - s0, s0, c)); s0 = None
+                if not runs or max(runs)[0] < 3: continue
+                _, r0, r1 = max(runs)
+                if (lo + r0, lo + r1) != (A[2], B[0]):
+                    changes.append((p, *A, a.text, conf(a), a.text, conf(a))); set_box(a, (A[0], A[1], lo + r0, A[3]))
+                    changes.append((p, *B, b.text, conf(b), b.text, conf(b))); set_box(b, (lo + r1, B[1], B[2], B[3]))
+                    box[m] = (lo + r1, *B[1:]); nb += 1
+                continue
+            cols = np.flatnonzero(ink[A[1]:A[3], A[0]:B[0]].any(axis=0))
+            if not len(cols): continue
+            x1 = A[0] + int(cols[-1]) + 1
+            if x1 >= A[2]: continue
+            changes.append((p, *A, a.text, conf(a), a.text, conf(a))); set_box(a, (A[0], A[1], x1, A[3])); nb += 1
+    return nb, nw
+
+
 def fix_body_marks(docs, words, img, lang, ex, changes, pages):
     """Rule 7: find, number and write the note marks in the body text of `pages`. Returns [(page, bbox, number)]."""
     q = quote_shapes(words, img)
@@ -644,6 +713,10 @@ def correct(wd, tifs, lang="nld", jobs=None):
 
     # 4. note numbers
     notes = fix_marks(docs, words, img, lang, ex, changes, upto)
+
+    # 8. word boxes over the next word (last: every word is in place)
+    nb, nw = fix_boxes(docs, img, ex, changes)
+    print(f"ocrfix: {nb} word boxes trimmed to their ink, {nw} words fixed (braces, read twice)", file=sys.stderr, flush=True)
     ex.shutdown()
     with open(wd / "notes.tsv", "w", encoding="utf-8") as fh:   # for the link step (bookscan/links.py)
         fh.write("kind\tnumber\tpage\tx0\ty0\tx1\ty1\n")

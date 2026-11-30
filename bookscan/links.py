@@ -45,7 +45,7 @@ def find_url(words, uri):
 
 def line_rects(words):
     """One rect per printed line over these words (x0, y0, x1, y1, top-left origin, points). Grouped by height, not
-    by the text layer's line numbers: tesseract can split one printed line in two (Rummens p253, eb83 URL)."""
+    by the text layer's line numbers: tesseract can split one printed line in two (a long URL)."""
     rects = []
     for w in words:
         r = next((r for r in rects if min(r[3], w[3]) - max(r[1], w[1]) > 0.5 * (w[3] - w[1])), None)
@@ -105,7 +105,7 @@ def toc_lines(fz, entries, label_start):
             best = max(((covers(t, text), d) for t, d in by_label.get(int(n[0]), [])), default=(0, None), key=lambda x: x[0])
             if best[0] >= 0.8: found.append((p, rect, best[1], text))
         if len(found) >= 3:
-            # a line whose page number OCR dropped (Rummens p5: Inleiding ... 7): matched on its title alone, only
+            # a line whose page number the OCR dropped: matched on its title alone, only
             # against entries no numbered line took, and only when it names nearly all of a title of 8+ letters
             used = {id(f[2]) for f in found}
             free = [(t, d) for t, _, d in entries if id(d) not in used and len(squash(t)) >= 8]

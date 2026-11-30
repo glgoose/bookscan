@@ -1,5 +1,5 @@
 """Acceptance check on a built PDF: pen residue (underlines) per page with pdfquality.page_underlines.
-Two runs: the standard 0.5 inch run (a page is flagged at one hit: on the original Rummens PDF p3 has a single hit) and a short-residue
+Two runs: the standard 0.5 inch run (a page is flagged at one hit: a real underline can give a single hit) and a short-residue
 run at SHORT_MIN_IN (one hit flags a page), reported separately with a contact sheet of the flagged crops."""
 import os, sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -8,7 +8,7 @@ from ._rules import *  # noqa: F401,F403  (puts ~/dotfiles/lib/python on sys.pat
 
 SHORT_MIN_IN = 0.2
 MAX_FALSE_SHORT = 5    # kill criterion: more short-run pages than this on the current good PDF drops the run.
-# Measured 2026-11-29 on Rummens: 13 pages on the good PDF (12 on the original), so the short run is opt-in (short=True).
+# Measured 2026-11-29 on the test book: 13 pages on the good PDF (12 on the original), so the short run is opt-in (short=True).
 
 
 def _chunk(args):
