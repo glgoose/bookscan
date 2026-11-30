@@ -212,3 +212,14 @@ The page examples behind ocrfix rule 8 live here, not in the code (the code desc
 - **Links:** 223 /Link elements with /OBJR, each in the paragraph that holds its centre.
 - **Runtime:** first version 16 s, all in unpacking pikepdf content-stream instructions as tuples (~26 us each, ~1250 per page, twice). Reading `.operator` instead: 0.7 s.
 - Result: regress 0 px against round 16, text and word boxes identical on all 252 pages, links 223, outline 78, PDF/A-2B passed, +112 KB (7.61 -> 7.72 MB, +1.5%). Search unchanged: pdf.js 12/12 split words, PDFKit 3/12.
+
+## Round 18: note tags and PDF/UA-1 (2026-11-30)
+
+- **veraPDF 1.30** now checks the build when it is on PATH (`pdfa()` in cli.py): PDF/A-2B and PDF/UA-1, failed rules printed per clause. Without it, the pikepdf check as before. Round 17 failed UA-1 on: links without /Contents (7.18.1, 7.18.5) and no pdfuaid:part in the XMP.
+- **Link /Contents:** text from the recipe language (nl, en, de, fr; else en): "Naar noot 5", "Terug naar notenteken 5", "Naar <outline title>" for contents lines, the URI for URL links.
+- **XMP:** pdfuaid:part=1 plus its pdfaExtension schema declaration (PDF/A rejects an undeclared namespace). Written only when no page fell back to untagged.
+- **Notes:** each note in the list is a /Note with a unique /ID, its body marks a /Reference around the /Link. A note starts at the line its number bbox (notes.tsv) overlaps; a number alone on its own hOCR line joins the note but does not start it. Continuation lines: gap < 0.8 line height (the larger of the 2 lines, else short last lines on p251 were orphaned), x0 within 40 px. A note continues across a page break only when the next page has notes. Kids on another page than the Note's /Pg go in an MCR.
+  - First version put note 7 before note 1 (hOCR order): Note slots now sorted by top per page.
+  - "NOTEN" (2 pages, under the repeat threshold) was swallowed into note 36: a band line whose text is an outline title is now an artifact unless it is the heading the outline points at. Artifacts 234 -> 237 (BESLUIT and NOTEN now out of the reading order).
+- **Link parents:** links at document level 56 -> 0. Back links: the note rect includes its number bbox. Contents links span title .. page number and centre in the gap between the 2 columns: when the centre hits no element, the element with the largest overlap.
+- Result: 87/87 notes in order, 87 references, 844 P, 76 H, 223 links; veraPDF PDF/A-2B and PDF/UA-1 passed; regress 0 px against round 17; text and word boxes identical (pdftotext -bbox md5).

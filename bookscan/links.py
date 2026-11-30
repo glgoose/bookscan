@@ -13,7 +13,8 @@
   - reader settings: open with the outline shown, the title (not the file name) in the window bar, and the build
     (bookscan commit, ocrfix VERSION) in xmp:CreatorTool.
 
-Every link has /F 4 (print: PDF/A requires it), no border, and /Dest [page /XYZ 0 top null] with a real null."""
+Every link has /F 4 (print: PDF/A requires it), no border, /Dest [page /XYZ 0 top null] with a real null, and a
+/Contents text in the book's language that says where it goes (PDF/UA 7.18.5: a screen reader reads it out)."""
 import difflib, re, subprocess, sys, time
 from pathlib import Path
 
@@ -23,6 +24,11 @@ from pikepdf import Array, Dictionary, Name
 
 URLISH = re.compile(r"^\W*(https?:|www\.|doi:|doi\.org|10\.\d{4,9}/)", re.I)
 PAD = 1.5   # a note mark is about 2 pt wide: pad the hit area
+# /Contents per link kind, by the document's /Lang (ISO 639-1); other languages get English
+SAY = {"nl": ("Naar noot {}", "Terug naar notenteken {}", "Naar {}"),
+       "en": ("To note {}", "Back to note mark {}", "To {}"),
+       "de": ("Zu Anmerkung {}", "Zurück zum Anmerkungszeichen {}", "Zu {}"),
+       "fr": ("Vers la note {}", "Retour à l'appel de note {}", "Vers {}")}
 
 
 def squash(s):
@@ -136,9 +142,11 @@ def add_links(src, dst, notes_tsv, urls, label_start):
     pdf = pikepdf.open(src)
     H = [float(pg.mediabox[3]) for pg in pdf.pages]
 
-    def annot(p, r, action):   # p 0-based, r in points with a top-left origin
+    say = SAY.get(str(pdf.Root.get("/Lang", "en"))[:2], SAY["en"])
+
+    def annot(p, r, action, text):   # p 0-based, r in points with a top-left origin
         d = Dictionary(Type=Name.Annot, Subtype=Name.Link, F=4, Border=Array([0, 0, 0]),
-                       Rect=Array([r[0], H[p] - r[3], r[2], H[p] - r[1]]), **action)
+                       Rect=Array([r[0], H[p] - r[3], r[2], H[p] - r[1]]), Contents=pikepdf.String(text), **action)
         pg = pdf.pages[p]
         if "/Annots" not in pg.obj: pg.obj.Annots = Array()
         pg.obj.Annots.append(pdf.make_indirect(d))
@@ -166,8 +174,8 @@ def add_links(src, dst, notes_tsv, urls, label_start):
     for v in both:
         (mp, mb), (np_, nb) = marks[v], notes[v]
         mr = [c * scale(mp) for c in mb]; nr = [c * scale(np_) for c in nb]
-        annot(mp, [mr[0] - PAD, mr[1] - PAD, mr[2] + PAD, mr[3] + PAD], dest(np_, nr))
-        annot(np_, [nr[0] - PAD, nr[1] - PAD, nr[2] + PAD, nr[3] + PAD], dest(mp, mr))
+        annot(mp, [mr[0] - PAD, mr[1] - PAD, mr[2] + PAD, mr[3] + PAD], dest(np_, nr), say[0].format(v))
+        annot(np_, [nr[0] - PAD, nr[1] - PAD, nr[2] + PAD, nr[3] + PAD], dest(mp, mr), say[1].format(v))
     lone = sorted(set(marks) ^ set(notes))
 
     # URL links from the recipe
@@ -184,16 +192,18 @@ def add_links(src, dst, notes_tsv, urls, label_start):
             continue
         covered |= {(p, k) for k in range(i, j + 1)}
         for rect in line_rects(words[p][i:j + 1]):
-            annot(p, rect, dict(A=Dictionary(S=Name.URI, URI=pikepdf.String(u["uri"]))))
+            annot(p, rect, dict(A=Dictionary(S=Name.URI, URI=pikepdf.String(u["uri"]))), u["uri"])
             nurl += 1
     for p in range(len(fz)):   # every URL-like word must belong to a recipe entry
         ws = words.get(p) or fz[p].get_text("words", sort=False)
         bad += [f"page {p + label_start}: {w[4]!r} has no [[url]] entry in the recipe"
                 for k, w in enumerate(ws) if URLISH.match(w[4]) and (p, k) not in covered]
     # printed contents pages -> the outline's own targets
-    hits, missed = toc_lines(fz, outline(pdf), label_start)
-    for p, r, d, _ in hits:
-        annot(p, [r[0] - PAD, r[1] - PAD, r[2] + PAD, r[3] + PAD], dict(Dest=d))
+    entries = outline(pdf)
+    hits, missed = toc_lines(fz, entries, label_start)
+    titles = {id(d): t for t, _, d in entries}   # same list as toc_lines got, so the ids match
+    for p, r, d, text in hits:
+        annot(p, [r[0] - PAD, r[1] - PAD, r[2] + PAD, r[3] + PAD], dict(Dest=d), say[2].format(titles.get(id(d), text)))
     bad += missed
     if bad:
         print("links: not linked:\n  " + "\n  ".join(bad), file=sys.stderr)

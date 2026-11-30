@@ -6,8 +6,12 @@
     the next lines of its paragraph while they add to the outline title, become /H1, /H2 or /H3 by outline depth.
     The rest of the paragraph stays /P (tesseract often puts a heading and the text under it in one paragraph).
     A dest at the very top of a page (a title page, an imprint) marks the page and tags no line.
-  - running heads and folios: a line in the top or bottom band of the page whose text repeats on 3 or more pages, or
-    that is only a number, is marked /Artifact (screen readers skip it), as is the page image itself.
+  - running heads and folios: a line in the top or bottom band of the page whose text repeats on 3 or more pages, that
+    names an outline entry (a chapter title over alternate pages stands on too few pages to repeat), or that is
+    only a number, is marked /Artifact (screen readers skip it), as is the page image itself.
+  - notes: in the note list (ocrfix rule 4's numbers in notes.tsv) each note becomes a /Note with a unique /ID, from
+    the line that holds its number over the lines that follow it at normal line spacing, on to the next page when
+    that page is a note page too. A body note mark's /Link sits inside a /Reference.
   - links: every /Link annotation gets a /Link element with an /OBJR, inside the paragraph that holds its centre
     (else at document level), and the /StructParent key that points back to it.
   - /StructParents on the page and on the text-layer form: pdf.js only finds the tree through the page's key.
@@ -62,19 +66,53 @@ def outline_depths(pdf):
     return out
 
 
+# PDF/UA-1 identification (ISO 14289-1 §5) plus the extension schema PDF/A requires for a namespace it does not predefine
+UA_XMP = """<rdf:Description rdf:about="" xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/"
+  xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#">
+ <pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource">
+  <pdfaSchema:schema>PDF/UA Universal Accessibility Schema</pdfaSchema:schema>
+  <pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI>
+  <pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix>
+  <pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType="Resource">
+   <pdfaProperty:name>part</pdfaProperty:name><pdfaProperty:valueType>Integer</pdfaProperty:valueType>
+   <pdfaProperty:category>internal</pdfaProperty:category>
+   <pdfaProperty:description>Part of ISO 14289 the file follows</pdfaProperty:description>
+  </rdf:li></rdf:Seq></pdfaSchema:property>
+ </rdf:li></rdf:Bag></pdfaExtension:schemas>
+</rdf:Description>
+<rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/"><pdfuaid:part>1</pdfuaid:part></rdf:Description>
+"""
+
+
+def claim_pdfua(pdf):
+    """Declare PDF/UA-1 in the XMP packet, only when every page is tagged (an untagged page fails PDF/UA)."""
+    xmp = pdf.Root.Metadata.read_bytes().decode("utf-8")
+    if "pdfuaid:part" in xmp: return
+    pdf.Root.Metadata.write(xmp.replace("</rdf:RDF>", UA_XMP + "</rdf:RDF>", 1).encode("utf-8"))
+
+
 def add_tags(src, dst, hocr_dir):
     """Write `src` with a structure tree to `dst`; returns counts."""
     t0 = time.time()
     pdf = pikepdf.open(src)
     pages = [read_hocr(Path(hocr_dir) / f"{i + 1:06d}_ocr_hocr.hocr") for i in range(len(pdf.pages))]
+    marks, notes = collections.defaultdict(list), collections.defaultdict(list)   # page index -> [(number, bbox px)]
+    tsv = Path(hocr_dir) / "notes.tsv"
+    if tsv.is_file():
+        for row in tsv.read_text().splitlines()[1:]:
+            kind, v, pg_, *b = row.split("\t")
+            (marks if kind == "mark" else notes)[int(pg_) - 1].append((int(v), [int(x) for x in b]))
 
     # running heads: band lines whose text repeats across pages, or bare numbers
     seen = collections.Counter()
     for H, _, ls in pages:
         seen.update({t.lower() for _, b, t in ls if b[3] < BAND * H or b[1] > (1 - BAND) * H})
+    titles = {re.sub(r"\W+", " ", t).strip().lower() for *_, t in outline_depths(pdf)}
+    def band(H, b): return b[3] < BAND * H or b[1] > (1 - BAND) * H
     def artifact(H, b, t):
-        band = b[3] < BAND * H or b[1] > (1 - BAND) * H
-        return band and (seen[t.lower()] >= REPEAT or re.fullmatch(r"[\divxlc]{1,6}", t, re.I))
+        return band(H, b) and (seen[t.lower()] >= REPEAT or re.fullmatch(r"[\divxlc]{1,6}", t, re.I))
+    def names_title(H, b, t):
+        return band(H, b) and re.sub(r"\W+", " ", t).strip().lower() in titles
 
     # headings: outline dest (page, top in points) and title
     heads = collections.defaultdict(list)
@@ -91,7 +129,8 @@ def add_tags(src, dst, hocr_dir):
     nums, links_nums = [], []
     BMC, BDC, EMC = Operator("BMC"), Operator("BDC"), Operator("EMC")
     H_pt = [float(pg.mediabox[3]) for pg in pdf.pages]
-    nlink = nhead = npar = nart = 0
+    nlink = nhead = npar = nart = nnote = nref = 0
+    note_elem, note_ids, carry = {}, set(), None   # note number -> its /Note (spans pages); open note at a page end
     fallback, all_elems = [], []
     for i, pg in enumerate(pdf.pages):
         H, W, ls = pages[i]
@@ -106,8 +145,8 @@ def add_tags(src, dst, hocr_dir):
             continue
         # line -> heading role: the closest line at or below the dest top, plus the next lines of its paragraph
         # while they add to the outline title (a heading over two lines)
-        art = [bool(artifact(H, b, t)) for _, b, t in ls]
         top_pt = [H_pt[i] - b[1] * k for _, b, _ in ls]
+        art = [bool(artifact(H, b, t)) for _, b, t in ls]
         role = {}
         for top, depth, title in heads.get(i, []):
             below = [j for j in range(len(ls)) if not art[j] and top_pt[j] <= top + 2]
@@ -119,6 +158,8 @@ def add_tags(src, dst, hocr_dir):
                 if ls[n][0] != ls[j][0] or art[n] or covers(title, text) >= 0.9: break
                 if covers(title, text + " " + ls[n][2]) <= covers(title, text) + 0.1: break
                 text += " " + ls[n][2]; role[n] = None   # continuation of the heading above
+        # a band line naming a chapter is a running head, unless it is the heading the outline points at
+        art = [a or (j not in role and names_title(H, ls[j][1], ls[j][2])) for j, a in enumerate(art)]
         # segments: a new element at each paragraph, each heading start and right after a heading
         seg, s_id, prev = [], -1, None
         for j in range(len(ls)):
@@ -129,8 +170,34 @@ def add_tags(src, dst, hocr_dir):
         seg_role = {}
         for j in range(len(ls)):
             if role.get(j) is not None: seg_role[seg[j]] = role[j]
-        # elements per paragraph, MCID per line
+        # note list: line -> note number (see the module docstring)
+        note_of, starts = {}, {}
+        for v, nb in notes.get(i, []):
+            cy = (nb[1] + nb[3]) / 2
+            for j, (_, b, t) in enumerate(ls):
+                if art[j] or j in role or not (b[1] - 3 <= cy <= b[3] + 3) or b[0] > nb[2] + 120: continue
+                note_of[j] = v
+                if t.strip() != str(v): starts[j] = v   # the number stands in its own line or in the text line
+        if notes.get(i):
+            order = sorted(range(len(ls)), key=lambda j: ls[j][1][1])
+            cur, prev = carry, None   # a note page may open with the rest of the previous page's last note
+            for j in order:
+                b = ls[j][1]
+                if j in note_of:
+                    if j in starts: cur, prev = note_of[j], b
+                    continue
+                if art[j]: continue
+                lh = max(b[3] - b[1], prev[3] - prev[1]) if prev else 0   # a short line ("pp. 3-9.") has a low box
+                if cur is not None and j not in role and (prev is None or (b[1] - prev[3] < 0.8 * lh and abs(b[0] - prev[0]) < 40)):
+                    note_of[j], prev = cur, b
+                else:
+                    cur, prev = None, None
+            carry = cur
+        else:
+            carry = None
+        # elements per paragraph (a note: per note), MCID per line
         elems, mcr_parent, mcid = {}, [], 0
+        first_kid = len(kids[doc.objgen])
         pgo = pg.obj
         new, j = [], -1
         for inst, name in zip(ops, names):
@@ -139,23 +206,45 @@ def add_tags(src, dst, hocr_dir):
                 if art[j]:
                     new.append(([Name.Artifact], BMC)); nart += 1
                 else:
-                    par = seg[j]
+                    par = ("note", note_of[j]) if j in note_of else seg[j]
                     if par not in elems:
-                        s = seg_role.get(par, Name.P)
-                        e = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=s, P=doc, Pg=pgo))
+                        if j in note_of and note_of[j] in note_elem:   # a note running on from the page before
+                            e = note_elem[note_of[j]]
+                        elif j in note_of:
+                            nid = f"note-{note_of[j]}"
+                            while nid in note_ids: nid += "x"   # numbering that restarts per chapter
+                            note_ids.add(nid)
+                            e = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name.Note, P=doc, Pg=pgo,
+                                                             ID=pikepdf.String(nid)))
+                            note_elem[note_of[j]] = e
+                            kids[doc.objgen].append(e); nnote += 1
+                        else:
+                            s = seg_role.get(par, Name.P)
+                            e = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=s, P=doc, Pg=pgo))
+                            kids[doc.objgen].append(e)
+                            if s == Name.P: npar += 1
+                            else: nhead += 1
                         elems[par] = [e, list(ls[j][1])]
-                        kids[doc.objgen].append(e)
-                        if s == Name.P: npar += 1
-                        else: nhead += 1
                     e, r = elems[par]
                     b = ls[j][1]; r[:] = [min(r[0], b[0]), min(r[1], b[1]), max(r[2], b[2]), max(r[3], b[3])]
-                    kids[e.objgen].append(mcid)
+                    # an MCID on another page than the element's /Pg needs a marked-content reference
+                    kids[e.objgen].append(mcid if e.Pg.objgen == pgo.objgen else
+                                          Dictionary(Type=Name.MCR, Pg=pgo, MCID=mcid))
                     mcr_parent.append(e)
                     new.append(([Name.P, Dictionary(MCID=mcid)], BDC)); mcid += 1
             new.append(inst)
             if name == "ET":
                 new.append(([], EMC))
-        all_elems += elems.values()
+        # a note's box takes in its number in the margin, so the number's link lands in the note
+        for v, nb in notes.get(i, []):
+            if ("note", v) in elems:
+                r = elems[("note", v)][1]; r[:] = [min(r[0], nb[0]), min(r[1], nb[1]), max(r[2], nb[2]), max(r[3], nb[3])]
+        # notes in page order: tesseract can put a note number in its own line ahead of the notes above it
+        tops = {e.objgen: r[1] for e, r in elems.values()}
+        dk = kids[doc.objgen]
+        slots = [n for n in range(first_kid, len(dk)) if dk[n].S == Name.Note]
+        for n, e in zip(slots, sorted((dk[n] for n in slots), key=lambda e: tops[e.objgen])): dk[n] = e
+        all_elems += [e for e, _ in elems.values()]
         form = forms[0]
         form.write(pikepdf.unparse_content_stream(new))
         form.StructParents = i
@@ -175,7 +264,15 @@ def add_tags(src, dst, hocr_dir):
             if a.get("/Subtype") != Name.Link: continue
             x0, y0, x1, y1 = (float(v) for v in a.Rect)
             cx, cy = (x0 + x1) / 2 / k, (H_pt[i] - (y0 + y1) / 2) / k   # pixels, top-left origin
-            host = next((e for e, r in elems.values() if r[0] - 4 <= cx <= r[2] + 4 and r[1] - 4 <= cy <= r[3] + 4), doc)
+            host = next((e for e, r in elems.values() if r[0] - 4 <= cx <= r[2] + 4 and r[1] - 4 <= cy <= r[3] + 4), None)
+            if host is None:   # a wide link (contents line: title .. page number) can centre in the gap between them
+                ax0, ax1, ay0, ay1 = x0 / k, x1 / k, (H_pt[i] - y1) / k, (H_pt[i] - y0) / k
+                def overlap(r): return max(0, min(ax1, r[2]) - max(ax0, r[0])) * max(0, min(ay1, r[3]) - max(ay0, r[1]))
+                best = max(elems.values(), key=lambda er: overlap(er[1]), default=None)
+                host = best[0] if best and overlap(best[1]) > 0 else doc
+            if any(b[0] - 4 <= cx <= b[2] + 4 and b[1] - 4 <= cy <= b[3] + 4 for _, b in marks.get(i, [])):
+                ref = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name.Reference, P=host, Pg=pg.obj))
+                kids[host.objgen].append(ref); all_elems.append(ref); host = ref; nref += 1
             key = LINK_KEY + nlink
             le = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name.Link, P=host, Pg=pg.obj,
                                               K=Array([Dictionary(Type=Name.OBJR, Obj=a, Pg=pg.obj)])))
@@ -184,14 +281,16 @@ def add_tags(src, dst, hocr_dir):
             links_nums.extend([key, le])
             nlink += 1
         if pg.obj.get("/Annots"): pg.obj.Tabs = Name.S   # tab order follows the structure
-    for e in [doc, *(e for e, _ in all_elems)]:
+    for e in {x.objgen: x for x in [doc, *all_elems]}.values():
         e.K = Array(kids[e.objgen])
     root.ParentTree = pdf.make_indirect(Dictionary(Nums=Array(nums + links_nums)))
     root.ParentTreeNextKey = LINK_KEY + nlink
     pdf.Root.StructTreeRoot = root
     pdf.Root.MarkInfo = Dictionary(Marked=True)
+    if not fallback: claim_pdfua(pdf)
     pdf.save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)
-    print(f"tags: {npar} paragraphs, {nhead} headings, {nart} running-head lines as artifacts, {nlink} links, "
+    print(f"tags: {npar} paragraphs, {nhead} headings, {nnote} notes, {nref} note references, "
+          f"{nart} running-head lines as artifacts, {nlink} links, "
           f"{time.time() - t0:.1f}s" + (f"; untagged (text layer and hOCR disagree): pages {fallback}" if fallback else ""),
           file=sys.stderr)
-    return npar, nhead, nart, nlink, fallback
+    return npar, nhead, nnote, nref, nart, nlink, fallback

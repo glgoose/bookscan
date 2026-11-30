@@ -51,7 +51,22 @@ def set_labels(src, dst, start, book):
 
 
 def pdfa(path):
-    """Report whether `path` still passes PDF/A-2B (pikepdf's validator, as ocrmypdf uses it)."""
+    """Report whether `path` passes PDF/A-2B and PDF/UA-1. veraPDF (brew install verapdf) when present: it checks
+    every rule of both standards. Without it, pikepdf's PDF/A check (as ocrmypdf uses it) and no PDF/UA check."""
+    if shutil.which("verapdf"):
+        for flavour, name in (("2b", "PDF/A-2B"), ("ua1", "PDF/UA-1")):
+            r = subprocess.run(["verapdf", "--flavour", flavour, "--format", "json", str(path)], capture_output=True, text=True)
+            try:
+                job = json.loads(r.stdout)["report"]["jobs"][0]
+                res = job["validationResult"][0] if isinstance(job["validationResult"], list) else job["validationResult"]
+            except (ValueError, KeyError, IndexError, TypeError):
+                print(f"{name}: veraPDF gave no report (exit {r.returncode}) {r.stderr.strip()[-300:]}", file=sys.stderr)
+                continue
+            bad = [f"{x['clause']}-{x['testNumber']} x{x['failedChecks']}: {x['description'][:90]}"
+                   for x in res["details"]["ruleSummaries"] if x["status"] == "failed"]
+            print(f"{name} (veraPDF): {'passed' if res['compliant'] else 'FAILED'}" + "".join("\n  " + b for b in bad),
+                  file=sys.stderr)
+        return
     from pikepdf.pdfa import validate_written
     r = validate_written(str(path), "2b")
     print(f"PDF/A-2B: {'passed' if r.passed else 'FAILED'}" + ("" if r.passed else f" {r.findings}"), file=sys.stderr)
