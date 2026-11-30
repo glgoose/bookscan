@@ -16,6 +16,10 @@ only replaced or inserted when a second reading of its own crop supports it, nev
      number (a missing one is inserted, a misread one replaced). Before the first known mark the count runs back to
      1 only if it lands on the list's first mark; past the last one it continues only while tesseract or Vision
      reads the number that should come next.
+  5. years in old-style figures: the 1 of an old-style 2011 sits low and narrow, and tesseract reads "(2011)" as
+     "(201)" or "(20u)" even with high confidence. A token whose core is three characters starting like a year
+     (15 to 20) is read again by Vision from a 2x crop; it becomes Vision's reading when that is the same token with
+     a four-digit year that starts with the old core's digits and keeps its brackets and punctuation.
 
 Rules and their scores: tests/ocr/LOG.md. Change VERSION when a rule changes: it is part of the OCR digest."""
 import os, re, subprocess, sys, tempfile, unicodedata
@@ -27,7 +31,7 @@ import numpy as np
 from lxml import etree
 from PIL import Image
 
-VERSION = "2"
+VERSION = "3"
 THRESH = 90
 NS = "{http://www.w3.org/1999/xhtml}"
 TR = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-"})
@@ -100,6 +104,23 @@ def read_word(a):
 def read_vision(a):
     path, bb = a
     return vision(crop(path, bb))
+
+
+YEAR = re.compile(r"^([(\[]?)((?:1[5-9]|20)[0-9A-Za-z|])([)\],.;:]*)$")
+YEAR4 = re.compile(r"^([(\[]?)((?:1[5-9]|20)\d\d)([)\],.;:]*)$")
+
+
+def read_year(a):
+    path, bb = a
+    return vision(crop(path, bb, scale=2))
+
+
+def year_fix(o, v):
+    """Vision's reading `v` of a year-like token `o`, if it is the same token with a four-digit year."""
+    m, r = YEAR.match(n(o)), YEAR4.match(n(v))
+    if not (m and r) or (m[1], m[3]) != (r[1], r[3]): return None
+    digits = re.match(r"\d*", m[2])[0]
+    return n(v) if r[2].startswith(digits) else None
 
 
 def read_mark(a):
@@ -325,6 +346,15 @@ def correct(wd, tifs, lang="nld", jobs=None):
         if pos == 0 and kids: w.tail = ln.text
         else: w.tail = kids[pos - 1].tail if kids else None
         changes.append((p, *b, "", 0, both[0], 90))
+
+    # 5. years in old-style figures (before the note marks, which set their own text)
+    yrs = [(p, w) for p in docs for w in words[p] if w.getparent() is not None and YEAR.match(n(w.text or ""))]
+    k = 0
+    for (p, w), v in zip(yrs, ex.map(read_year, [(img[p], bbox(w)) for p, w in yrs], chunksize=8)):
+        new = year_fix(w.text, v)
+        if new:
+            changes.append((p, *bbox(w), w.text, conf(w), new, conf(w))); set_word(w, new, conf(w)); k += 1
+    print(f"ocrfix: {len(yrs)} year-like tokens, {k} read as four-digit years", file=sys.stderr, flush=True)
 
     # 4. note numbers
     fix_marks(docs, words, img, lang, ex, changes)

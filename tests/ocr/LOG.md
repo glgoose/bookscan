@@ -32,7 +32,8 @@ so correction can work on hOCR words with confidences and image crops. Kept.
 | 8 | threshold 93 instead of 90 | 0.37% (104) | 0.09% (18) | 1.25% (84) | 0.36% (2) | not judged | dropped: no gain |
 | 9 | threshold 85 instead of 90 | 0.37% (104) | 0.08% (16) | 1.28% (86) | 0.36% (2) | not judged | dropped: no gain |
 | 10 | 7, but never change a word without a letter or digit (old and new) | 0.36% (103) | 0.08% (16) | 1.26% (85) | 0.36% (2) | 99 / 73 / 3 (22 neutral, 1 unsure) | kept |
-| 11 | 10 + rule 4 (note numbers by count) + drop a word read twice | 0.19% (55) | 0.07% (15) | 0.56% (38) | 0.36% (2) | +13 / 12 / 0 (1 neutral) | **kept: final** |
+| 11 | 10 + rule 4 (note numbers by count) + drop a word read twice | 0.19% (55) | 0.07% (15) | 0.56% (38) | 0.36% (2) | +13 / 12 / 0 (1 neutral) | kept |
+| 12 | 11 + rule 5 (years in old-style figures, Vision 2x) | 0.17% (47) | 0.07% (15) | 0.44% (30) | 0.36% (2) | +1 / 1 / 0 | **kept: final** |
 
 All WER figures and run output: `gold.py score` per round PDF (rescored 2026-11-30 from the saved round PDFs).
 Round 10 (all): CER 0.36% (103), WER 1.53% (76/4957); body WER 0.32% (12/3723), notes WER 5.51% (62/1125).
@@ -111,6 +112,23 @@ word before it). Gold: 64 -> 55.
   sequence, 22 missing; round 11: none.
 - Build: 3 min 19 s wall (round 10: 3 min 24 s); rule 4 reads 87 crops. Two builds give the same 308 changes and
   an identical `pdftotext` layer. tests/regress.py: 0 differing pixels against round 10. splice_check PASS.
+
+## Round 12: years in old-style figures (2026-11-30)
+
+The book sets years in old-style figures; the 1 sits low and narrow, and tesseract reads "(2011)" as "(201)" or
+"(20u)", often with confidence 85 to 93, so rule 1 never re-reads it. On gold this was 6 tokens (pp 247, 249, 250).
+
+- Tried first: accept any digit token where Vision and a digit-whitelisted tesseract (psm 7 or 8) agree. Simulated
+  on all 450 digit words: it caught 4 of 7, and reverted or emptied rule-4 note marks (13, 60, 74 to 85). Dropped.
+- Whitelisted tesseract psm 7 alone flips between scales ('21', '(20).'); Vision at 2x read 2011 on all 7 plus
+  p52, and kept legit 3-digit numbers (TOC '201', page refs '166.') at every scale tried (2, 3, 4, 6x).
+- Rule 5: a token whose core is three characters starting like a year (15 to 20) is read by Vision from a 2x crop
+  and takes that reading only if it is the same token with a four-digit year that starts with the old core's
+  digits and keeps the brackets and punctuation. Runs before rule 4, so it never touches note marks.
+- Result: gold 55 -> 47 (notes 38 -> 30); all 6 gold tokens fixed, no gold regressions. Held out: 1 new change
+  (p52 '201' -> '2011', right on the crop). About 30 tokens, under 2 s. Build 3 min 54 s (round 11: 3 min 19 s;
+  the step itself was timed at 1.5 s, the rest is variance in other steps). Regress 0 px, splice PASS, check:
+  notes in sequence.
 
 ## TODO: a local LLM, once there is a machine for it
 
