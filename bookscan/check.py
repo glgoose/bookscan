@@ -75,8 +75,9 @@ def acceptance(pdf, report_dir, short=False):
 
 
 def note_numbers(pdf):
-    """Footnote and endnote marks: small pure-digit words (height under 0.75 of the page's median word height).
-    Returns the list of (page, number, x, y) in reading order."""
+    """Footnote and endnote marks: pure-digit words near the left edge that are small (height under 0.75 of the
+    page's median word height) or hang left of the text edge (the most common word start), as a mark inserted by
+    ocrfix is rendered at its line's height. Returns the list of (page, number, x, y) in reading order."""
     import pymupdf, statistics
     out = []
     for pno, page in enumerate(pymupdf.open(pdf), 1):
@@ -84,8 +85,10 @@ def note_numbers(pdf):
         if not words:
             continue
         med = statistics.median(w[3] - w[1] for w in words)
+        edge = statistics.mode(round(w[0]) for w in words)
         for w in sorted(words, key=lambda w: (round(w[1]), w[0])):
-            if w[4].isdigit() and 0 < len(w[4]) <= 3 and (w[3] - w[1]) < 0.75 * med and w[0] < 0.2 * page.rect.width:
+            if (w[4].isdigit() and 0 < len(w[4]) <= 3 and w[0] < 0.2 * page.rect.width
+                    and ((w[3] - w[1]) < 0.75 * med or w[2] < edge - 2)):
                 out.append((pno, int(w[4]), round(w[0]), round(w[1])))
     return out
 

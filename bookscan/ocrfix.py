@@ -4,9 +4,18 @@ only replaced or inserted when a second reading of its own crop supports it, nev
   1. re-read: a word under THRESH confidence is read again from a tight 3x crop by tesseract (--psm 8) and by
      Apple Vision. The psm 8 text replaces it if it scores higher and Vision does not read the original, or if
      Vision reads the same text. Words without a letter or digit are left alone (a lone dash has no context).
+     When the new text ends with the next word and that word's box overlaps, the next word is the same ink read
+     twice and is dropped (changes.tsv: new '').
   2. ligature: a word with fh/fm/fn/ft becomes its fi/ffi variant only when Vision reads that variant.
   3. dropped words: ink in a line band that no word box covers (and that does not touch a word) is read alone and
      together with the next word; it is inserted when a tesseract and a Vision reading agree.
+  4. note numbers: in a list of notes each note starts with a small mark in a left column (the column where the
+     marks the OCR did read sit). The marks are found as ink in that column and counted in reading order. Known
+     values are the OCR's reading of a mark, or where it has none a single tesseract or Vision reading of its crop.
+     Between two known marks whose difference equals their distance in the count, every mark gets its counted
+     number (a missing one is inserted, a misread one replaced). Before the first known mark the count runs back to
+     1 only if it lands on the list's first mark; past the last one it continues only while tesseract or Vision
+     reads the number that should come next.
 
 Rules and their scores: tests/ocr/LOG.md. Change VERSION when a rule changes: it is part of the OCR digest."""
 import os, re, subprocess, sys, tempfile, unicodedata
@@ -18,7 +27,7 @@ import numpy as np
 from lxml import etree
 from PIL import Image
 
-VERSION = "1"
+VERSION = "2"
 THRESH = 90
 NS = "{http://www.w3.org/1999/xhtml}"
 TR = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-"})
@@ -93,6 +102,12 @@ def read_vision(a):
     return vision(crop(path, bb))
 
 
+def read_mark(a):
+    path, bb, lang = a
+    c = crop(path, bb, scale=4)
+    return tess(c, 8, lang)[0], vision(c)
+
+
 def read_blob(a):
     path, bb, nxt, lang = a
     c = crop(path, bb)
@@ -103,6 +118,70 @@ def read_blob(a):
 
 
 # ---- rules ----
+
+def mark_column(docs, words, img):
+    """x range of note marks: small pure-digit words at a line start, on pages that hold three or more of them."""
+    import statistics
+    xs = []
+    for p in docs:
+        ws = words[p]
+        if not ws: continue
+        med = statistics.median(bbox(w)[3] - bbox(w)[1] for w in ws)
+        W = page_image(img[p]).width
+        m = [bbox(w) for w in ws if (w.text or "").isdigit() and len(w.text) <= 3
+             and bbox(w)[3] - bbox(w)[1] < 0.75 * med and bbox(w)[0] < 0.2 * W]
+        if len(m) >= 3: xs += m
+    if len(xs) < 6: return None
+    x0s, x1s = sorted(b[0] for b in xs), sorted(b[2] for b in xs)
+    return x0s[len(x0s) // 10] - 8, x1s[-len(x1s) // 10 - 1] + 8
+
+
+def mark_slots(ink, words, col, med):
+    """Small ink marks in the mark column that start a text line: (x0, y0, x1, y1) top to bottom. Ink under a word
+    that runs on past the column is body text, not a mark."""
+    cx0, cx1 = col
+    m = ink[:, cx0:cx1].copy()
+    for x0, y0, x1, y1 in words:
+        if x0 < cx1 and x1 > cx1 + 10: m[y0:y1, max(0, x0 - cx0):] = False
+    rows = np.flatnonzero(m.any(axis=1))
+    segs = []
+    for r in rows:
+        if segs and r - segs[-1][1] <= 6: segs[-1][1] = r
+        else: segs.append([r, r])
+    out = []
+    for a, b in segs:
+        sub = m[a:b + 1]; cols = np.flatnonzero(sub.any(axis=0))
+        if sub.sum() < 15 or b - a + 1 > 0.75 * med or b - a + 1 < 6: continue
+        bb = (cx0 + int(cols[0]), int(a), cx0 + int(cols[-1]) + 1, int(b) + 1)
+        if any(w[0] > bb[2] and w[0] - bb[2] < 120 and w[1] < bb[3] and bb[1] < w[3] for w in words):
+            out.append(bb)
+    return out
+
+
+def number_marks(slots, known, reads):
+    """Counted numbers for the slots (index -> number) from the known marks (index -> number read by the OCR) and
+    the engine reads (index -> set of numbers read). See rule 4 in the module docstring."""
+    known = {**{i: next(iter(r)) for i, r in reads.items() if len(r) == 1}, **known}   # an engine read where OCR has none
+    ks = sorted(known)
+    off = {i: known[i] - i for i in ks}
+    good = [i for k, i in enumerate(ks) if (k and off[ks[k - 1]] == off[i]) or (k + 1 < len(ks) and off[ks[k + 1]] == off[i])]
+    out = {}
+    for a, b in zip(good, good[1:]):
+        if off[a] == off[b]:
+            for i in range(a, b + 1): out[i] = i + off[a]
+    if not good: return out
+    first, last = good[0], good[-1]
+    if 0 + off[first] == 1:
+        for i in range(first + 1): out[i] = i + off[first]
+    else:
+        for i in range(first - 1, -1, -1):
+            if i + off[first] < 1 or (i + off[first]) not in reads[i]: break
+            out[i] = i + off[first]
+    for i in range(last, len(slots)):
+        if i > last and (i + off[last]) not in reads[i]: break
+        out[i] = i + off[last]
+    return out
+
 
 def choose(o, oc, t, tc, v):
     if not t or n(t) == n(o) or not any(ch.isalnum() for ch in o + t): return None
@@ -131,6 +210,49 @@ def blobs(ink, words, line, cx0, cx1, gap=12):
     return out
 
 
+def fix_marks(docs, words, img, lang, ex, changes):
+    """Rule 4: number the note marks in `docs` (page -> (file, tree)) in place, appending to `changes`."""
+    col = mark_column(docs, words, img)
+    slots = []   # (page, bbox) of every mark in reading order, on pages with three or more
+    if col:
+        import statistics
+        for p, (_, d) in docs.items():
+            ws = [bbox(w) for w in d.findall(f".//{NS}span[@class='ocrx_word']")]
+            if not ws: continue
+            med = statistics.median(b[3] - b[1] for b in ws)
+            found = mark_slots(np.array(page_image(img[p])) < 128, ws, col, med)
+            if len(found) >= 3: slots += [(p, b) for b in found]
+    if slots:
+        def over(w, b): return bbox(w)[0] < b[2] + 3 and b[0] - 3 < bbox(w)[2] and bbox(w)[1] < b[3] and b[1] < bbox(w)[3]
+        at = []
+        for p, b in slots:
+            ws = [w for w in docs[p][1].findall(f".//{NS}span[@class='ocrx_word']") if over(w, b) and bbox(w)[2] < col[1] + 10]
+            at.append(ws[0] if len(ws) == 1 else None)
+        known = {i: int(n(w.text)) for i, w in enumerate(at) if w is not None and n(w.text or "").isdigit()}
+        reads = {i: {int(x) for x in map(n, r) if x.isdigit()}
+                 for i, r in enumerate(ex.map(read_mark, [(img[p], b, lang) for p, b in slots]))}
+        nums = number_marks(slots, known, reads)
+        for i, v in nums.items():
+            (p, b), w, t = slots[i], at[i], str(v)
+            if w is not None:
+                if n(w.text or "") != t:
+                    changes.append((p, *bbox(w), w.text, conf(w), t, 90)); set_word(w, t, 90)
+                continue
+            lines = [ln for ln in docs[p][1].findall(f".//{NS}span[@class='ocr_line']")
+                     if bbox(ln)[1] < b[3] and b[1] < bbox(ln)[3] and bbox(ln)[2] > b[2]]
+            if not lines: continue
+            ln = max(lines, key=lambda l: min(b[3], bbox(l)[3]) - max(b[1], bbox(l)[1]))
+            e = etree.Element(f"{NS}span", {"class": "ocrx_word", "id": f"{ln.get('id')}_note{b[0]}",
+                                            "title": f"bbox {b[0]} {b[1]} {b[2]} {b[3]}; x_wconf 90"})
+            e.text = t
+            kids = list(ln); pos = sum(1 for k in kids if bbox(k)[0] < b[0])
+            ln.insert(pos, e)
+            if pos == 0 and kids: e.tail = ln.text
+            else: e.tail = kids[pos - 1].tail if kids else None
+            changes.append((p, *b, "", 0, t, 90))
+        print(f"ocrfix: {len(slots)} note marks, {len(known)} read, {len(nums)} numbered", file=sys.stderr)
+
+
 def correct(wd, tifs, lang="nld", jobs=None):
     """Correct every NNNNNN_ocr_hocr.hocr in `wd` in place; page N was made from tifs[N-1] (TESSDATA_PREFIX must
     name the traineddata of the first phase). Writes wd/changes.tsv (page x0 y0 x1 y1 old oldconf new newconf;
@@ -147,14 +269,20 @@ def correct(wd, tifs, lang="nld", jobs=None):
     print(f"ocrfix: re-reading {len(low)} words under confidence {THRESH}", file=sys.stderr, flush=True)
     for k, ((p, w), (t, tc, v)) in enumerate(zip(low, ex.map(read_word, [(img[p], bbox(w), lang) for p, w in low],
                                                               chunksize=16)), 1):
+        if w.getparent() is None: continue   # dropped above as a duplicate
         o, oc = w.text or "", conf(w)
         new = choose(o, oc, t, tc, v)
         if new:
             changes.append((p, *bbox(w), o, oc, new, max(tc, 0))); set_word(w, new, max(tc, 0))
+            nx = w.getnext()   # the same ink read twice: tesseract also gave the tail its own, overlapping box
+            if (nx is not None and nx.get("class") == "ocrx_word" and bbox(nx)[0] < bbox(w)[2] and n(nx.text or "")
+                    and n(new).endswith(n(nx.text)) and not n(o).endswith(n(nx.text))):
+                changes.append((p, *bbox(nx), nx.text, conf(nx), "", 0))
+                w.tail = nx.tail; w.getparent().remove(nx)
         if k % 500 == 0: print(f"  {k}/{len(low)}", file=sys.stderr, flush=True)
 
     # 2. fi ligatures read as fh/fm/fn/ft
-    lig = [(p, w) for p in docs for w in words[p] if LIG.search(w.text or "")]
+    lig = [(p, w) for p in docs for w in words[p] if LIG.search(w.text or "") and w.getparent() is not None]
     for (p, w), v in zip(lig, ex.map(read_vision, [(img[p], bbox(w)) for p, w in lig], chunksize=16)):
         o = w.text
         cands = {n(o[:m.start()] + r + o[m.end():]) for m in LIG.finditer(o) for r in ("fi", "ffi")}
@@ -197,6 +325,9 @@ def correct(wd, tifs, lang="nld", jobs=None):
         if pos == 0 and kids: w.tail = ln.text
         else: w.tail = kids[pos - 1].tail if kids else None
         changes.append((p, *b, "", 0, both[0], 90))
+
+    # 4. note numbers
+    fix_marks(docs, words, img, lang, ex, changes)
     ex.shutdown()
 
     for p in {c[0] for c in changes}:

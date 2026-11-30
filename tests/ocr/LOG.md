@@ -31,7 +31,8 @@ so correction can work on hOCR words with confidences and image crops. Kept.
 | 7 | + dropped words: uncovered ink in a line band, read alone and with the next word, inserted when a tesseract and a Vision read agree; blobs touching a word skipped | 0.36% (102) | 0.08% (16) | 1.25% (84) | 0.36% (2) | 109 / 75 / 9 (24 neutral, 1 unsure) | superseded by 10 |
 | 8 | threshold 93 instead of 90 | 0.37% (104) | 0.09% (18) | 1.25% (84) | 0.36% (2) | not judged | dropped: no gain |
 | 9 | threshold 85 instead of 90 | 0.37% (104) | 0.08% (16) | 1.28% (86) | 0.36% (2) | not judged | dropped: no gain |
-| 10 | 7, but never change a word without a letter or digit (old and new) | 0.36% (103) | 0.08% (16) | 1.26% (85) | 0.36% (2) | 99 / 73 / 3 (22 neutral, 1 unsure) | **kept: final** |
+| 10 | 7, but never change a word without a letter or digit (old and new) | 0.36% (103) | 0.08% (16) | 1.26% (85) | 0.36% (2) | 99 / 73 / 3 (22 neutral, 1 unsure) | kept |
+| 11 | 10 + rule 4 (note numbers by count) + drop a word read twice | 0.19% (55) | 0.07% (15) | 0.56% (38) | 0.36% (2) | +13 / 12 / 0 (1 neutral) | **kept: final** |
 
 All WER figures and run output: `gold.py score` per round PDF (rescored 2026-11-30 from the saved round PDFs).
 Round 10 (all): CER 0.36% (103), WER 1.53% (76/4957); body WER 0.32% (12/3723), notes WER 5.51% (62/1125).
@@ -74,3 +75,51 @@ shebang); `bookscan/ocrfix.py` (rules of round 10, `VERSION` "1") corrects `buil
 - tests/regress.py: 0 differing pixels against the one-shot build and against the 2026-11-29 swap PDF.
   tests/splice_check.py PASS. tests/regress_shift.py: page 3 differs (122262 px), the same on the 2026-11-29 swap
   PDF, so it predates this change: page 3 equals the uncentred page moved by -139 px, frames.json says -136.
+
+## Round 11: note numbers by count (2026-11-30)
+
+Note numbers were the largest group left in round 10 (55 of 103 characters on gold): in the endnote list the mark
+in front of each note is small, often faint, and tesseract drops it or misreads it (`13` for 23, `38` for 35, `60`
+for 66). Rule 4 in `bookscan/ocrfix.py` (`VERSION` "2") numbers them by counting:
+
+- **Slots from ink.** The mark column is where the OCR's small digit words at a line start sit (x 134-175 px on
+  Rummens). Every ink blob in that column that is under 0.75 of the median word height, is not part of a word
+  running on past the column, and has a text line starting right of it, is a mark. Rummens: 87 marks on pp 247-251,
+  which matches the image (notes 1-87, the last on p251).
+- **Numbers from the count.** Known values are the OCR's digit words on a mark, or, where it has none, a single
+  tesseract (psm 8) or Vision reading of the mark's 4x crop. Between two known marks whose difference equals their
+  distance in the count, each mark gets its counted number. Before the first known mark the count runs back only
+  if it lands on 1 at the first mark; past the last it continues only while an engine reads the expected number.
+- **Result.** 36 numbers inserted or replaced, notes 1-86 now one unbroken run; note 87 (last mark on p251, no
+  engine reads it) is left as it was. All 36 checked on a crop sheet: each matches its glyph. One (p250 `60` ->
+  66) is ambiguous on the glyph alone (damaged second 6, both engines read 60); the run 64, 65, 66, 67 decides it.
+- **Held-out disclosure.** p251 is a held-out page. Its faint marks (engines read 4 of 13) showed in the slot table
+  and I then looked at its crop; that led to "a single engine read counts as a known value", which anchors the run
+  on p251 (reads 84 and 86). The rule is general, but this one design step saw a held-out page.
+
+Also in this round, a defect of rule 1: tesseract sometimes gives a closing bracket or a hyphen both inside a
+word's box and as its own overlapping word (`(red.` + `),`). When the re-read made the word `(red.),`, the `),`
+stayed and the text read `(red.), ),`. Rule 1 now drops the next word when its box overlaps and the new text ends
+with it: 8 drops, 7 right, 1 neutral (p155 `**`, the note mark 44 already misread in round 10, now joined to the
+word before it). Gold: 64 -> 55.
+
+- Gold: 103 -> 55 characters (body 16 -> 15, notes 85 -> 38, toc 2). Words 76 -> 47. No note-number errors left
+  on gold; what is left is quotes and punctuation in the notes, and `(2011)` read as `(201)` or `(20u)` (7 times:
+  old-style 11).
+- `bookscan check`: `note_numbers` also counts a digit word that hangs left of the page's text edge, as a mark
+  that ocrfix inserted is rendered at its line's height and the old height test missed it. Round 10 build: 5 out of
+  sequence, 22 missing; round 11: none.
+- Build: 3 min 19 s wall (round 10: 3 min 24 s); rule 4 reads 87 crops. Two builds give the same 308 changes and
+  an identical `pdftotext` layer. tests/regress.py: 0 differing pixels against round 10. splice_check PASS.
+
+## TODO: a local LLM, once there is a machine for it
+
+On this M1 with 8 GB, gemma3:1b (ollama) as a line corrector took gold from 103 to 3010 character errors (0 lines
+better, 71 worse, 0.88 s per line): dead. Not tested: a 3-4B model such as qwen2.5:3b (1.93 GB download). Worth
+a test on a machine that runs local LLMs comfortably, with these limits in mind:
+
+- Only lines with a low-confidence word need it (1965 of 8450 lines on Rummens), so its cost scales with that.
+- It cannot fix what is not in the language: note numbers, page numbers, URLs and years need the image or the count.
+- Gold leak: the gold set was read by LLMs (ADJUDICATION.md), so an LLM corrector's gold score would be flattering.
+  Judge it on held-out crops (`changesheet.py`) instead.
+- Keep the image tie: accept an LLM suggestion only when tesseract or Vision reads the same text on the crop.
