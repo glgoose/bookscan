@@ -20,6 +20,10 @@ only replaced or inserted when a second reading of its own crop supports it, nev
      "(201)" or "(20u)" even with high confidence. A token whose core is three characters starting like a year
      (15 to 20) is read again by Vision from a 2x crop; it becomes Vision's reading when that is the same token with
      a four-digit year that starts with the old core's digits and keeps its brackets and punctuation.
+  6. closing quotes: the face tucks a period or comma under a closing ’, and tesseract reads the pair as ! or ;, or
+     keeps only one of the two. Inside a quote opened with ‘ (same paragraph), the first word that ends in ’ ! ; . ?
+     and shows a closing ’ in its ink gets its end rewritten from the ink: ’, then a dot on the baseline (.), a dot
+     with a tail below it (,), or nothing. The marks are told apart by size and height against the word's x-height.
 
 Rules and their scores: tests/ocr/LOG.md. Change VERSION when a rule changes: it is part of the OCR digest."""
 import os, re, subprocess, sys, tempfile, unicodedata
@@ -27,11 +31,14 @@ from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
+import statistics
+
 import numpy as np
 from lxml import etree
 from PIL import Image
+from scipy import ndimage
 
-VERSION = "3"
+VERSION = "4"
 THRESH = 90
 NS = "{http://www.w3.org/1999/xhtml}"
 TR = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-"})
@@ -121,6 +128,43 @@ def year_fix(o, v):
     if not (m and r) or (m[1], m[3]) != (r[1], r[3]): return None
     digits = re.match(r"\d*", m[2])[0]
     return n(v) if r[2].startswith(digits) else None
+
+
+def baseline(line, x):
+    m = re.search(r"baseline ([-0-9.]+) ([-0-9.]+)", line.get("title") or "")
+    b = bbox(line)
+    return b[3] + (float(m[2]) + float(m[1]) * (x - b[0]) if m else 0)
+
+
+def ink_end(ink, w):
+    """Marks in the right end of a word: (closing quote, '.' or ',' or '', exclamation bar), or None without letters.
+    Sizes are in the word's x-height (median height of letters standing on the baseline)."""
+    x0, y0, x1, _ = bbox(w); bl = round(baseline(w.getparent(), x1)); top = max(0, y0 - 4)
+    lab, _ = ndimage.label(ink[top:bl + 16, x0:x1 + 4])
+    comps = [(xs.start + x0 - x1, xs.stop + x0 - x1, ys.start + top - bl, ys.stop + top - bl, int((lab[ys, xs] == i).sum()))
+             for i, (ys, xs) in enumerate(ndimage.find_objects(lab), 1)]
+    letters = [c[3] - c[2] for c in comps if c[4] > 80 and abs(c[3]) <= 3]
+    if not letters: return None
+    xh = statistics.median(letters); A = xh * xh
+    end = [c for c in comps if c[0] >= -0.75 * xh]
+    quote = any(c[3] <= -0.8 * xh and c[3] - c[2] >= 0.35 * xh and 0.045 * A <= c[4] <= 0.125 * A for c in end)
+    dot = any(c[2] >= -0.5 * xh and c[3] <= 0.1 * xh + 1 and 0.03 * A <= c[4] <= 0.08 * A for c in end)
+    comma = any(c[2] >= -0.5 * xh and c[3] >= 0.15 * xh and 0.075 * A <= c[4] <= 0.15 * A for c in end)
+    bang = any(c[3] - c[2] >= 0.8 * xh and c[1] - c[0] <= 0.35 * xh and -0.5 * xh <= c[3] <= -0.1 * xh for c in end)
+    return quote, "," if comma else "." if dot else "", bang
+
+
+def quote_end(t, ink):
+    """The word `t` with its end rewritten from `ink` (see ink_end), or None when nothing changes."""
+    quote, punct, bang = ink
+    if not quote: return None
+    m = re.match(r"^(.*?)(\u2019[.,;:]?)$", t)
+    if m: core = m[1]   # the OCR saw the quote: what stands before it is real
+    else:
+        core = t.rstrip(".,;:!'")
+        if bang and t.endswith("!"): core += "!"
+    new = core + "\u2019" + punct
+    return new if core and new != t else None
 
 
 def read_mark(a):
@@ -355,6 +399,25 @@ def correct(wd, tifs, lang="nld", jobs=None):
         if new:
             changes.append((p, *bbox(w), w.text, conf(w), new, conf(w))); set_word(w, new, conf(w)); k += 1
     print(f"ocrfix: {len(yrs)} year-like tokens, {k} read as four-digit years", file=sys.stderr, flush=True)
+
+    # 6. closing quotes with a tucked-in period or comma (ink only, no reading engine)
+    k = 0
+    for p, (_, d) in docs.items():
+        ink = None
+        for par in d.iter(f"{NS}p"):
+            open_ = False
+            for w in [w for w in par.iter(f"{NS}span") if w.get("class") == "ocrx_word"]:
+                t = w.text or ""
+                if t.startswith("\u2018"): open_ = True
+                if not open_ or not re.search(r"[\u2019!;.?]$", t) or len(t) < 3: continue
+                if ink is None: ink = np.array(page_image(img[p])) < 128
+                e = ink_end(ink, w)
+                if not e or not e[0]: continue
+                open_ = False
+                new = quote_end(t, e)
+                if new:
+                    changes.append((p, *bbox(w), t, conf(w), new, conf(w))); set_word(w, new, conf(w)); k += 1
+    print(f"ocrfix: {k} closing quotes rewritten from their ink", file=sys.stderr, flush=True)
 
     # 4. note numbers
     fix_marks(docs, words, img, lang, ex, changes)

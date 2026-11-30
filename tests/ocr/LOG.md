@@ -33,7 +33,8 @@ so correction can work on hOCR words with confidences and image crops. Kept.
 | 9 | threshold 85 instead of 90 | 0.37% (104) | 0.08% (16) | 1.28% (86) | 0.36% (2) | not judged | dropped: no gain |
 | 10 | 7, but never change a word without a letter or digit (old and new) | 0.36% (103) | 0.08% (16) | 1.26% (85) | 0.36% (2) | 99 / 73 / 3 (22 neutral, 1 unsure) | kept |
 | 11 | 10 + rule 4 (note numbers by count) + drop a word read twice | 0.19% (55) | 0.07% (15) | 0.56% (38) | 0.36% (2) | +13 / 12 / 0 (1 neutral) | kept |
-| 12 | 11 + rule 5 (years in old-style figures, Vision 2x) | 0.17% (47) | 0.07% (15) | 0.44% (30) | 0.36% (2) | +1 / 1 / 0 | **kept: final** |
+| 12 | 11 + rule 5 (years in old-style figures, Vision 2x) | 0.17% (47) | 0.07% (15) | 0.44% (30) | 0.36% (2) | +1 / 1 / 0 | kept |
+| 13 | 12 + rule 6 (closing quote with tucked-in period/comma, read from ink) | 0.11% (32) | 0.07% (15) | 0.22% (15) | 0.36% (2) | +14 / 14 / 0 | **kept: final** |
 
 All WER figures and run output: `gold.py score` per round PDF (rescored 2026-11-30 from the saved round PDFs).
 Round 10 (all): CER 0.36% (103), WER 1.53% (76/4957); body WER 0.32% (12/3723), notes WER 5.51% (62/1125).
@@ -129,6 +130,24 @@ The book sets years in old-style figures; the 1 sits low and narrow, and tessera
   (p52 '201' -> '2011', right on the crop). About 30 tokens, under 2 s. Build 3 min 54 s (round 11: 3 min 19 s;
   the step itself was timed at 1.5 s, the rest is variance in other steps). Regress 0 px, splice PASS, check:
   notes in sequence.
+
+## Round 13: closing quotes read from ink (2026-11-30)
+
+The face tucks a period or comma under a closing ’, so ’. and ’, print as one narrow mark. Tesseract reads it as
+! or ;, or keeps only the quote or only the period. On gold this was the largest group left (notes).
+
+- Vision re-read first: on the 10 gold cases it read 4 right (the ’, ones) and 0 of 6 ’. cases. Dropped.
+- Ink instead: in the right end of the word the quote is a small mark above the x-height, a period a dot on the
+  baseline, a comma a dot with a tail about 5 px below it. Measured as connected components, sizes in the word's
+  x-height. Glenn approved using the quote pattern to pick the words; the punctuation itself comes from the ink.
+- Rule 6: inside a quote opened with ‘ (same paragraph), the first word ending in ’ ! ; . ? whose ink shows a
+  closing quote gets its end rewritten from the ink. A tall bar ending above the baseline keeps a real !.
+- Result: gold 47 -> 32 (notes 30 -> 15), 11 gold tokens fixed, no gold regressions. All 44 changes in the book
+  checked on crops: 30 non-held-out right, 14 held-out right. Ink only, no reading engine: build 3 min 7 s.
+  Regress 0 px, splice PASS, notes 1-86 in sequence.
+- Missed: p249 'Zeitgeist.' (its opening ‘ was read as “, so no quote is open).
+- Seen on the held-out sheet, not tuned on: p147 'elite:' -> 'elite’,' is a rule 1 change from round 10
+  (psm 8 read), the page has elite’. (wrong before, wrong after).
 
 ## TODO: a local LLM, once there is a machine for it
 
