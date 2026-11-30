@@ -1,4 +1,5 @@
-"""Spread scans (extracted JPEGs) -> clean single-page 1-bit/grey TIFFs, white paper, black ink."""
+"""Scans -> clean single-page greyscale PNGs, white paper, black ink. Input: one spread per file (photographed
+book, split at the gutter) or one page per file (layout "pages", e.g. a scanned PDF rendered at 300 dpi)."""
 import sys, os, glob, json
 import cv2, numpy as np
 from ._rules import pen_mask, grey_strokes
@@ -104,14 +105,17 @@ def text_bbox(m):
     return [int(x*4+xs.min()), int(y*4+ys.min()), int(x*4+xs.max()), int(y*4+ys.max())]
 
 def process_spread(args):
-    path, rot, idx, outdir = args
+    path, rot, idx, outdir, pages, first = args
     im = load(path, rot)
     g = flatten(im)
     lev = np.clip((g.astype(np.float32) - BLACK) / (WHITE - BLACK) * 255, 0, 255).astype(np.uint8)
     mask, _ = ink_boxes(lev)
-    sx = split_x(mask)
+    if pages:   # one page per file: side by parity, recto (side 1) first unless the recipe says otherwise
+        sx = g.shape[1]; parts = [((idx + first) % 2, (0, sx))]
+    else:
+        sx = split_x(mask); parts = enumerate(((0, sx), (sx, g.shape[1])))
     res = []
-    for side, (x0, x1) in enumerate(((0, sx), (sx, g.shape[1]))):
+    for side, (x0, x1) in parts:
         pg = g[:, x0:x1].copy()
         m = mask[:, x0:x1]
         ang = skew(m)
@@ -125,11 +129,14 @@ def process_spread(args):
         res.append({"file": name, "bbox": bbox, "skew": float(ang), "spread": idx, "side": side, "split": int(sx)})
     return res
 
-def split(rawdir, outdir, rot=270, only=None):
-    """Spread JPEGs -> per-page PNGs plus pages.json (bbox, skew, split column)."""
+def raw_files(rawdir):
+    return sorted(f for f in glob.glob(rawdir + "/r-*") if f.lower().endswith((".jpg", ".jpeg", ".png", ".tif", ".tiff")))
+
+def split(rawdir, outdir, rot=270, only=None, pages=False, first_side=1):
+    """Raw scans -> per-page PNGs plus pages.json (bbox, skew, split column)."""
     os.makedirs(outdir, exist_ok=True)
-    files = sorted(glob.glob(rawdir + "/r-*.jpg"))
-    jobs = [(f, rot, i, outdir) for i, f in enumerate(files)]
+    files = raw_files(rawdir)
+    jobs = [(f, rot, i, outdir, pages, first_side) for i, f in enumerate(files)]
     if only:
         jobs = [j for j in jobs if j[2] in only]
     out, done = [], 0

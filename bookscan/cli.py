@@ -3,11 +3,12 @@ import argparse, hashlib, json, os, subprocess, sys, shutil, tomllib, urllib.req
 from pathlib import Path
 
 import pikepdf
-from pikepdf import Array, Dictionary, Name
+from pikepdf import Dictionary
 
-from .split import split
+from .split import split, raw_files
 from .assemble import assemble
 from .splice import splice
+from .labels import nums, page_labels
 from .ocrfix import VERSION as OCRFIX
 
 
@@ -29,15 +30,16 @@ ISO639_1 = {"nld": "nl", "eng": "en", "deu": "de", "fra": "fr", "spa": "es", "it
 """Tesseract language codes (ISO 639-2) to the ISO 639-1 codes PDF /Lang and dc:language use; others pass as is."""
 
 
-def set_labels(src, dst, start, book):
-    """Decimal page labels, numbering `start` on the first PDF page (as the prototype labels.py), and the
-    document metadata from recipe [book] (title, author, subject, keywords, lang; optional publisher, year, isbn,
-    rights, which go to XMP only: PDF/A-2B allows dc: but not prism:, measured 2026-11-30). Set here, not in OCR: ocrmypdf's render phase builds its own options and
-    wrote an empty Info dict, and a cached ocr.pdf would keep it (2026-11-30). pikepdf mirrors XMP into Info."""
+def set_labels(src, dst, labels, book):
+    """Page labels (one string per page, from labels.page_labels), and the document metadata from recipe [book] (title,
+    author, subject, keywords, lang; optional publisher, year, isbn, rights, which go to XMP only: PDF/A-2B
+    allows dc: but not prism:, measured 2026-11-30). Set here, not in OCR: ocrmypdf's render phase builds its
+    own options and wrote an empty Info dict, and a cached ocr.pdf would keep it (2026-11-30). pikepdf mirrors
+    XMP into Info."""
     lang = book.get("lang", "nld").split("+")[0]
     lang = ISO639_1.get(lang, lang)
     with pikepdf.open(src) as pdf:
-        pdf.Root.PageLabels = Dictionary(Nums=Array([0, Dictionary(S=Name.D, St=start)]))
+        pdf.Root.PageLabels = Dictionary(Nums=nums(labels))
         pdf.Root.Lang = pikepdf.String(lang)   # ocrmypdf wrote /Lang (en) whatever the OCR language
         with pdf.open_metadata(set_pikepdf_as_editor=False) as m:
             m["dc:title"], m["dc:creator"] = book["title"], [book["author"]]
@@ -51,10 +53,11 @@ def set_labels(src, dst, start, book):
 
 
 def pdfa(path):
-    """Report whether `path` passes PDF/A-2B and PDF/UA-1. veraPDF (brew install verapdf) when present: it checks
-    every rule of both standards. Without it, pikepdf's PDF/A check (as ocrmypdf uses it) and no PDF/UA check."""
+    """Report whether `path` passes PDF/A-2A and PDF/UA-1. veraPDF (brew install verapdf) when present: it checks
+    every rule of both standards. Without it, pikepdf's PDF/A check (as ocrmypdf uses it), which knows level b only,
+    and no PDF/UA check."""
     if shutil.which("verapdf"):
-        for flavour, name in (("2b", "PDF/A-2B"), ("ua1", "PDF/UA-1")):
+        for flavour, name in (("2a", "PDF/A-2A"), ("ua1", "PDF/UA-1")):
             r = subprocess.run(["verapdf", "--flavour", flavour, "--format", "json", str(path)], capture_output=True, text=True)
             try:
                 job = json.loads(r.stdout)["report"]["jobs"][0]
@@ -69,7 +72,7 @@ def pdfa(path):
         return
     from pikepdf.pdfa import validate_written
     r = validate_written(str(path), "2b")
-    print(f"PDF/A-2B: {'passed' if r.passed else 'FAILED'}" + ("" if r.passed else f" {r.findings}"), file=sys.stderr)
+    print(f"PDF/A-2B (pikepdf, level a needs veraPDF): {'passed' if r.passed else 'FAILED'}" + ("" if r.passed else f" {r.findings}"), file=sys.stderr)
 
 
 # tessdata_best, measured 2026-11-29 (tests/ocr): better on small marks, equal on body text. Oversampling and
@@ -117,9 +120,10 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     raw, ocr, lab, toc, final = (work / n for n in ("raw.pdf", "ocr.pdf", "labelled.pdf", "toc.pdf", "final.pdf"))
     rawdir = book_dir / sc["raw"]
     stamp = out / "pages.json"
-    newest_raw = max(p.stat().st_mtime for p in rawdir.glob("r-*.jpg"))
+    newest_raw = max(os.path.getmtime(f) for f in raw_files(str(rawdir)))
     if only or not stamp.exists() or stamp.stat().st_mtime < newest_raw or reprocess:
-        split(str(rawdir), str(out), rot=sc.get("rotation", 270), only=only)
+        split(str(rawdir), str(out), rot=sc.get("rotation", 270), only=only,
+              pages=sc.get("layout", "spreads") == "pages", first_side=sc.get("first_side", 1))
     else:
         print("split: reusing build/out (raw scans unchanged, --resplit to redo)", file=sys.stderr)
     if reframe or not frames.exists():
@@ -130,8 +134,10 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     tifs = sorted(str(p) for p in tif.glob("*.tif"))
     # OCR is valid for one frame geometry and one set of OCR inputs (language, models, ocrfix). Not the rest of
     # [book]: metadata is set at the labels step, so a new recipe field must not cost an OCR run.
-    ocr_key = digest(frames.read_text(), b.get("lang", "nld"), "tessdata_best", "ocrfix", OCRFIX)
+    tess_key = digest(frames.read_text(), b.get("lang", "nld"), "tessdata_best")
+    ocr_key = digest(tess_key, "ocrfix", OCRFIX)
     state = json.loads(state_f.read_text()) if state_f.exists() else {}
+    hocr, hocr_raw = work / "hocr", work / "hocr-raw"   # hocr-raw: tesseract's output before ocrfix
     if locked and ocr.exists() and state.get("ocr") == ocr_key:
         nums = {int(Path(t).stem) for t in rendered}
         tmp = work / "ocr.splice.pdf"
@@ -141,25 +147,42 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     else:
         if only:
             error("--only needs a previous full build with OCR (build/ocr.pdf for the current frames)")
-        run(["img2pdf", "--pillow-limit-break", *tifs, "-o", raw])
         os.environ["TESSDATA_PREFIX"] = str(best_tessdata(b.get("lang", "nld")))
         # two phases with a correction between them: tesseract -> hOCR, ocrfix, hOCR -> text layer (tests/ocr/LOG.md)
-        lang, jobs, hocr = b.get("lang", "nld"), os.cpu_count(), work / "hocr"
+        lang, jobs = b.get("lang", "nld"), os.cpu_count()
         py = Path(shutil.which("ocrmypdf")).read_text(errors="replace").splitlines()[0][2:].strip()
         phase = [py, Path(__file__).with_name("ocrphase.py")]
-        shutil.rmtree(hocr, ignore_errors=True)
-        run([*phase, "hocr", raw, hocr, lang, jobs])
+        if state.get("tess") == tess_key and hocr.is_dir() and hocr_raw.is_dir():
+            # only ocrfix changed: start again from tesseract's hOCR (about 3 of 8 min on 244 pages)
+            for f in hocr_raw.glob("*.hocr"): shutil.copy2(f, hocr / f.name)
+            print("ocr: tesseract hOCR reused (frames and language unchanged), ocrfix rerun", file=sys.stderr)
+        else:
+            run(["img2pdf", "--pillow-limit-break", *tifs, "-o", raw])
+            shutil.rmtree(hocr, ignore_errors=True); shutil.rmtree(hocr_raw, ignore_errors=True)
+            run([*phase, "hocr", raw, hocr, lang, jobs])
+            hocr_raw.mkdir()
+            for f in hocr.glob("*_ocr_hocr.hocr"): shutil.copy2(f, hocr_raw / f.name)
+            raw.unlink()
         from .ocrfix import correct
         correct(hocr, tifs, lang, jobs)
         run([*phase, "render", hocr, ocr, jobs])
-        raw.unlink()
-        state_f.write_text(json.dumps({"ocr": ocr_key}))
-    set_labels(ocr, lab, pf["label_start"], b)
-    run(["pdftoc-add", lab, book_dir / pf["toc"], "-o", toc])
-    lab.unlink()
+        state_f.write_text(json.dumps({"ocr": ocr_key, "tess": tess_key}))
+    labels = page_labels(pf, hocr, len(tifs))
+    set_labels(ocr, lab, labels, b)
+    toc_auto = False
+    if pf.get("toc"):
+        run(["pdftoc-add", lab, book_dir / pf["toc"], "-o", toc])
+        lab.unlink()
+    else:   # a new book without toc.tsv: chapter headings from type size, a draft to copy and correct
+        from .headings import auto_toc
+        if toc_auto := bool(auto_toc(hocr, labels, work / "toc.auto.tsv")):
+            run(["pdftoc-add", lab, work / "toc.auto.tsv", "-o", toc])
+            lab.unlink()
+        else:
+            os.replace(lab, toc)
     from .links import add_links
     linked = work / "linked.pdf"
-    add_links(toc, linked, work / "hocr" / "notes.tsv", r.get("url", []), pf["label_start"])
+    add_links(toc, linked, work / "hocr" / "notes.tsv", r.get("url", []), labels, toc_auto)
     toc.unlink()
     from .tags import add_tags
     add_tags(linked, final, work / "hocr")

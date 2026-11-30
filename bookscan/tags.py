@@ -6,8 +6,8 @@
     the next lines of its paragraph while they add to the outline title, become /H1, /H2 or /H3 by outline depth.
     The rest of the paragraph stays /P (tesseract often puts a heading and the text under it in one paragraph).
     A dest at the very top of a page (a title page, an imprint) marks the page and tags no line.
-  - running heads and folios: a line in the top or bottom band of the page whose text repeats on 3 or more pages, that
-    names an outline entry (a chapter title over alternate pages stands on too few pages to repeat), or that is
+  - running heads and folios: a line on the top or bottom row of the page whose text (folio aside) repeats on 3 or
+    more pages, that names an outline entry (a chapter title over alternate pages stands on too few pages to repeat), or that is
     only a number, is marked /Artifact (screen readers skip it), as is the page image itself.
   - notes: in the note list (ocrfix rule 4's numbers in notes.tsv) each note becomes a /Note with a unique /ID, from
     the line that holds its number over the lines that follow it at normal line spacing, on to the next page when
@@ -28,7 +28,6 @@ from .links import covers
 
 NS = "{http://www.w3.org/1999/xhtml}"
 LINES = ("ocr_line", "ocr_header", "ocr_caption", "ocr_textfloat")
-BAND = 0.06       # top and bottom share of the page height where running heads and folios stand
 REPEAT = 3        # a band line whose text stands on this many pages is a running head
 LINK_KEY = 100000  # /StructParent numbers for annotations start here, above any page index
 
@@ -85,10 +84,13 @@ UA_XMP = """<rdf:Description rdf:about="" xmlns:pdfaExtension="http://www.aiim.o
 
 
 def claim_pdfua(pdf):
-    """Declare PDF/UA-1 in the XMP packet, only when every page is tagged (an untagged page fails PDF/UA)."""
+    """Declare PDF/UA-1 and PDF/A level a in the XMP packet, only when every page is tagged (an untagged page fails
+    both). ocrmypdf writes level b; the tags, Unicode text and /Lang that level a adds are all in the file by now."""
     xmp = pdf.Root.Metadata.read_bytes().decode("utf-8")
-    if "pdfuaid:part" in xmp: return
-    pdf.Root.Metadata.write(xmp.replace("</rdf:RDF>", UA_XMP + "</rdf:RDF>", 1).encode("utf-8"))
+    xmp = xmp.replace("<pdfaid:conformance>B</pdfaid:conformance>", "<pdfaid:conformance>A</pdfaid:conformance>")
+    xmp = re.sub(r'pdfaid:conformance="B"', 'pdfaid:conformance="A"', xmp)
+    if "pdfuaid:part" not in xmp: xmp = xmp.replace("</rdf:RDF>", UA_XMP + "</rdf:RDF>", 1)
+    pdf.Root.Metadata.write(xmp.encode("utf-8"))
 
 
 def add_tags(src, dst, hocr_dir):
@@ -103,16 +105,23 @@ def add_tags(src, dst, hocr_dir):
             kind, v, pg_, *b = row.split("\t")
             (marks if kind == "mark" else notes)[int(pg_) - 1].append((int(v), [int(x) for x in b]))
 
-    # running heads: band lines whose text repeats across pages, or bare numbers
+    # running heads: lines on the top or bottom row of the page whose text, folio aside, repeats across pages, or
+    # bare numbers. The row, not a band of fixed height: margins differ per book (a head at 9% of the page height)
+    def band_rows(ls):
+        if not ls: return set()
+        t, b = min(l[1][1] for l in ls), max(l[1][3] for l in ls)
+        first = min(l[1][3] for l in ls if l[1][1] == t); last = max(l[1][1] for l in ls if l[1][3] == b)
+        return {l[1] for l in ls if l[1][1] < first or l[1][3] > last}
+    def head(t): return re.sub(r"^[\divxlc]{1,6}\W*\s+|\s+\W*[\divxlc]{1,6}\W*$", "", t, flags=re.I).lower()
+    rows = [band_rows(ls) for _, _, ls in pages]
     seen = collections.Counter()
-    for H, _, ls in pages:
-        seen.update({t.lower() for _, b, t in ls if b[3] < BAND * H or b[1] > (1 - BAND) * H})
+    for (_, _, ls), E in zip(pages, rows):
+        seen.update({head(t) for _, b, t in ls if b in E})
     titles = {re.sub(r"\W+", " ", t).strip().lower() for *_, t in outline_depths(pdf)}
-    def band(H, b): return b[3] < BAND * H or b[1] > (1 - BAND) * H
-    def artifact(H, b, t):
-        return band(H, b) and (seen[t.lower()] >= REPEAT or re.fullmatch(r"[\divxlc]{1,6}", t, re.I))
-    def names_title(H, b, t):
-        return band(H, b) and re.sub(r"\W+", " ", t).strip().lower() in titles
+    def artifact(E, b, t):
+        return b in E and (seen[head(t)] >= REPEAT or re.fullmatch(r"[\divxlc]{1,6}", t, re.I))
+    def names_title(E, b, t):
+        return b in E and re.sub(r"\W+", " ", t).strip().lower() in titles
 
     # headings: outline dest (page, top in points) and title
     heads = collections.defaultdict(list)
@@ -130,7 +139,7 @@ def add_tags(src, dst, hocr_dir):
     BMC, BDC, EMC = Operator("BMC"), Operator("BDC"), Operator("EMC")
     H_pt = [float(pg.mediabox[3]) for pg in pdf.pages]
     nlink = nhead = npar = nart = nnote = nref = 0
-    note_elem, note_ids, carry = {}, set(), None   # note number -> its /Note (spans pages); open note at a page end
+    note_elem, note_ids, carry = {}, set(), None   # note number -> its /Note on this page or run on; open note at a page end
     fallback, all_elems = [], []
     for i, pg in enumerate(pdf.pages):
         H, W, ls = pages[i]
@@ -146,7 +155,8 @@ def add_tags(src, dst, hocr_dir):
         # line -> heading role: the closest line at or below the dest top, plus the next lines of its paragraph
         # while they add to the outline title (a heading over two lines)
         top_pt = [H_pt[i] - b[1] * k for _, b, _ in ls]
-        art = [bool(artifact(H, b, t)) for _, b, t in ls]
+        E = rows[i]
+        art = [bool(artifact(E, b, t)) for _, b, t in ls]
         role = {}
         for top, depth, title in heads.get(i, []):
             below = [j for j in range(len(ls)) if not art[j] and top_pt[j] <= top + 2]
@@ -159,7 +169,7 @@ def add_tags(src, dst, hocr_dir):
                 if covers(title, text + " " + ls[n][2]) <= covers(title, text) + 0.1: break
                 text += " " + ls[n][2]; role[n] = None   # continuation of the heading above
         # a band line naming a chapter is a running head, unless it is the heading the outline points at
-        art = [a or (j not in role and names_title(H, ls[j][1], ls[j][2])) for j, a in enumerate(art)]
+        art = [a or (j not in role and names_title(E, ls[j][1], ls[j][2])) for j, a in enumerate(art)]
         # segments: a new element at each paragraph, each heading start and right after a heading
         seg, s_id, prev = [], -1, None
         for j in range(len(ls)):
@@ -245,6 +255,8 @@ def add_tags(src, dst, hocr_dir):
         slots = [n for n in range(first_kid, len(dk)) if dk[n].S == Name.Note]
         for n, e in zip(slots, sorted((dk[n] for n in slots), key=lambda e: tops[e.objgen])): dk[n] = e
         all_elems += [e for e, _ in elems.values()]
+        # only the note still open at the page end runs on; numbers can restart (footnotes per chapter)
+        note_elem = {carry: note_elem[carry]} if carry in note_elem else {}
         form = forms[0]
         form.write(pikepdf.unparse_content_stream(new))
         form.StructParents = i

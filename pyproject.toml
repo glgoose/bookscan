@@ -12,6 +12,7 @@ dependencies = [
     "scipy",
     "lxml>=6.2.1",
     "pyobjc-framework-vision>=13.1",
+    "curl-cffi>=0.17.0",
 ]
 
 [project.scripts]

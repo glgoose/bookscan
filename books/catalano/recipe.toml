@@ -1,0 +1,23 @@
+# first pass: generic test book from Zotero, rendered at 300 dpi gray with pdftoppm into raw/
+[book]
+title    = "A Commentary on Jean-Paul Sartre's Being and Nothingness"
+author   = "Joseph S. Catalano"
+subject  = ""
+keywords = ""
+lang     = "eng"
+
+[scan]
+raw      = "raw"
+layout   = "pages"
+rotation = 0
+
+[pdf]
+labels      = "folio"   # printed page numbers read from the pages; 12 printed pages are not in the scan (labels reports where)
+scale       = 1.0
+bw_median   = true
+centre      = true
+
+# URLs as printed (page = printed page number), URI read from the page image
+[[url]]
+page = 240
+uri  = "http://www.press.uchicago.edu"

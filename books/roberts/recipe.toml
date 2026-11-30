@@ -1,0 +1,18 @@
+# first pass: generic test book from Zotero, rendered at 300 dpi gray with pdftoppm into raw/
+[book]
+title    = "Marx's Inferno: The Political Theory of Capital"
+author   = "William Clare Roberts"
+subject  = ""
+keywords = ""
+lang     = "eng"
+
+[scan]
+raw      = "raw"
+layout   = "pages"
+rotation = 0
+
+[pdf]
+labels      = "folio"   # printed page numbers read from the pages: front matter i-xvi, body 1-282
+scale       = 1.0
+bw_median   = true
+centre      = true

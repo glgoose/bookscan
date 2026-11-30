@@ -58,7 +58,7 @@ from lxml import etree
 from PIL import Image
 from scipy import ndimage
 
-VERSION = "6"
+VERSION = "7"
 THRESH = 90
 NS = "{http://www.w3.org/1999/xhtml}"
 TR = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-"})
@@ -98,6 +98,24 @@ def crop(path, bb, scale=3, pad=6):
     return c.resize((int(c.width * scale), int(c.height * scale)), Image.Resampling.LANCZOS)
 
 
+class VisionError(RuntimeError):
+    """Apple Vision refused a request: every rule that compares with a Vision read would degrade, so stop."""
+
+
+def vision_selftest():
+    """Read a rendered word; stop the build when accurate recognition fails (a reboot has fixed this before)."""
+    from PIL import ImageDraw, ImageFont
+    img = Image.new("L", (600, 120), 255)
+    ImageDraw.Draw(img).text((20, 20), "Hello world", fill=0, font=ImageFont.load_default(size=64))
+    try:
+        got = vision(img)
+    except VisionError as e:
+        raise SystemExit(f"ocrfix: Apple Vision accurate recognition fails ({e}); the corrections would silently "
+                         "degrade. Restart the Mac and build again.")
+    if "hello" not in got.lower():
+        raise SystemExit(f"ocrfix: Apple Vision self-test read {got!r} for 'Hello world'; not correcting with it.")
+
+
 def vision(img):
     import io
     import Vision
@@ -106,7 +124,8 @@ def vision(img):
     h = Vision.VNImageRequestHandler.alloc().initWithData_options_(NSData.dataWithBytes_length_(b, len(b)), None)
     r = Vision.VNRecognizeTextRequest.alloc().init()
     r.setRecognitionLevel_(0); r.setRecognitionLanguages_(["nl-NL"]); r.setUsesLanguageCorrection_(False)
-    h.performRequests_error_([r], None)
+    ok, err = h.performRequests_error_([r], None)
+    if not ok: raise VisionError(str(err.localizedDescription() if err else "no error object"))
     return " ".join(o.topCandidates_(1)[0].string() for o in (r.results() or []))
 
 
@@ -421,6 +440,74 @@ def raised(a):
     return out
 
 
+FNUM = re.compile(r"^[(\[]?(\d{1,3})[.)\]]?$|^(\d{1,3})(?=[^\W\d])")
+
+
+def footnotes(docs):
+    """Footnote zones: per page, the lines under the body text that form a block of smaller print after a wider
+    gap, and the note numbers that start lines there. A zone needs 3+ body lines above it, a gap of 1.3+ times the
+    book's line pitch, a median x-height of at most 0.93 of the book's, and no line in it as large as body text.
+    Returns {page: (zone line ids, [(number, bbox of the number word)])}; numbers that break the run of their
+    neighbours (n-1 before, n+1 after) are corrected to fit them. Within a zone a number counts only as the
+    first one or as the one after the number before it."""
+    lines = {p: sorted(page_lines(d), key=lambda l: l[1][1]) for p, (_, d) in docs.items()}
+    xs = [l[3] for ls in lines.values() for l in ls]
+    if not xs: return {}
+    G = statistics.median(xs)
+    pitch = [b[1][1] - a[1][1] for ls in lines.values() for a, b in zip(ls, ls[1:])
+             if 0 < b[1][1] - a[1][1] < 3 * G and a[3] >= 0.95 * G and b[3] >= 0.95 * G]
+    if not pitch: return {}
+    P = statistics.median(pitch)
+    out = {}
+    for p, ls in lines.items():
+        best = None
+        for j in range(3, len(ls)):
+            gap = ls[j][1][1] - ls[j - 1][1][1]
+            zone = ls[j:]
+            if gap < 1.3 * P or max(l[3] for l in zone) > 1.0 * G: continue
+            if statistics.median(l[3] for l in zone) > 0.93 * G: continue
+            if statistics.median(l[3] for l in ls[:j]) < 0.97 * G: continue
+            if best is None or gap > best[0]: best = (gap, j)
+        if best is None: continue
+        zone = ls[best[1]:]
+        ids = {l[0] for l in zone}
+        starts = []
+        for l in zone:
+            ln = next(e for e in docs[p][1].iter(f"{NS}span") if e.get("id") == l[0])
+            w = next((e for e in ln if e.get("class") == "ocrx_word" and (e.text or "").strip()), None)
+            m = FNUM.match(w.text.strip()) if w is not None else None
+            v = int(m[1] or m[2]) if m else None
+            # within one zone the numbers run on (a chapter restart falls between pages): a number that is not
+            # the next one is a numbered item or a page reference inside a note
+            if v is not None and (not starts or v == starts[-1][0] + 1): starts.append([v, bbox(w)])
+        out[p] = (ids, starts)
+    seq = [st for p in sorted(out) for st in out[p][1]]
+    for a, b, c in zip(seq, seq[1:], seq[2:]):
+        if a[0] + 2 == c[0] and b[0] != a[0] + 1: b[0] = a[0] + 1
+    return {p: (ids, [(v, b) for v, b in st]) for p, (ids, st) in out.items()}
+
+
+def number_page(cands, values):
+    """Rule 7 on a footnote page: give the page's note numbers (ascending) to its candidates in reading order,
+    each at most once and in order, maximising the summed `fit`. cands: [(reads, strong)]. Returns {index: v}."""
+    m, k = len(cands), len(values)
+    # dp[i][j]: best score using the first i candidates and the first j values
+    dp = [[0.0] * (k + 1) for _ in range(m + 1)]
+    for i in range(1, m + 1):
+        for j in range(1, k + 1):
+            best = max(dp[i - 1][j], dp[i][j - 1])
+            f = fit(values[j - 1], *cands[i - 1])
+            if f is not None: best = max(best, dp[i - 1][j - 1] + f)
+            dp[i][j] = best
+    out, i, j = {}, m, k
+    while i and j:
+        f = fit(values[j - 1], *cands[i - 1])
+        if f is not None and dp[i][j] == dp[i - 1][j - 1] + f: out[i - 1] = values[j - 1]; i -= 1; j -= 1
+        elif dp[i][j] == dp[i - 1][j]: i -= 1
+        else: j -= 1
+    return out
+
+
 def fit(v, read, strong):
     """How well a candidate supports note number v: 3 an engine read v, 2 a read is part of v (the 2 of a 27),
     1 nothing was read but the mark stands apart (ink gap or line end); None when it contradicts v."""
@@ -544,15 +631,29 @@ def fix_boxes(docs, img, ex, changes):
     return nb, nw
 
 
-def fix_body_marks(docs, words, img, lang, ex, changes, pages):
-    """Rule 7: find, number and write the note marks in the body text of `pages`. Returns [(page, bbox, number)]."""
+def fix_body_marks(docs, words, img, lang, ex, changes, pages, fn=None):
+    """Rule 7: find, number and write the note marks in the body text of `pages`. With footnote zones `fn`
+    (footnotes()), only pages with footnote numbers are searched, above their zone, and each page's marks get that
+    page's numbers; else one count 1, 2, 3 ... runs through the book. Returns [(page, bbox, number)]."""
     q = quote_shapes(words, img)
-    found = [(p, *c) for p, cs in zip(pages, ex.map(raised, [(img[p], page_lines(docs[p][1]), q) for p in pages]))
+    if fn is not None:
+        pages = [p for p in pages if p in fn and fn[p][1]]
+    found = [(p, *c) for p, cs in zip(pages, ex.map(raised, [(img[p], [l for l in page_lines(docs[p][1])
+                                                                        if fn is None or l[0] not in fn[p][0]], q)
+                                                            for p in pages]))
              for c in cs]
     digits = lambda s: re.sub(r"\D", "", s or "")
     reads = [{int(x) for x in map(digits, r) if x and len(x) <= 3}
              for r in ex.map(read_mark, [(img[p], b, lang) for p, _, b, _ in found], chunksize=4)]
-    nums = number_body(reads, [g is None or g >= 6 for *_, g in found])
+    strong = [g is None or g >= 6 for *_, g in found]
+    if fn is None:
+        nums = number_body(reads, strong)
+    else:
+        nums = {}
+        for p in pages:
+            idx = [i for i, f in enumerate(found) if f[0] == p]
+            got = number_page([(reads[i], strong[i]) for i in idx], sorted({v for v, _ in fn[p][1]}))
+            nums.update({idx[i]: v for i, v in got.items()})
     todo = []   # (page, line, mark bbox, number, base word, words read as the mark itself)
     for i, v in sorted(nums.items()):
         p, lid, b, _ = found[i]
@@ -608,6 +709,7 @@ def correct(wd, tifs, lang="nld", jobs=None):
     name the traineddata of the first phase). Writes wd/changes.tsv (page x0 y0 x1 y1 old oldconf new newconf;
     old '' = inserted word) and returns the number of changes."""
     wd = Path(wd)
+    vision_selftest()
     docs = {int(f.name[:6]): (f, etree.parse(str(f))) for f in sorted(wd.glob("*_ocr_hocr.hocr"))}
     img = {p: str(tifs[p - 1]) for p in docs}
     words = {p: d.findall(f".//{NS}span[@class='ocrx_word']") for p, (_, d) in docs.items()}
@@ -686,9 +788,13 @@ def correct(wd, tifs, lang="nld", jobs=None):
     print(f"ocrfix: {len(yrs)} year-like tokens, {k} read as four-digit years", file=sys.stderr, flush=True)
 
     # 7. note marks in the body (before 6: a closing quote's ink check must not see the mark)
-    lp = {p for p, _ in list_slots(docs, words, img)[1]}
+    fn = footnotes(docs)
+    nfn = sum(len(st) for _, st in fn.values())
+    if sum(1 for _, st in fn.values() if st) < 5: fn = None   # a few stray zones do not make a footnote book
+    print(f"ocrfix: {'footnotes' if fn else 'endnotes'} ({nfn} numbered footnote lines)", file=sys.stderr, flush=True)
+    lp = set() if fn else {p for p, _ in list_slots(docs, words, img)[1]}
     body = [p for p in docs if words[p] and p not in lp]
-    marks = fix_body_marks(docs, words, img, lang, ex, changes, body)
+    marks = fix_body_marks(docs, words, img, lang, ex, changes, body, fn)
     vals = sorted(v for *_, v in marks)
     upto = vals[-1] if vals and vals == list(range(1, len(vals) + 1)) else 0
 
@@ -712,7 +818,8 @@ def correct(wd, tifs, lang="nld", jobs=None):
     print(f"ocrfix: {k} closing quotes rewritten from their ink", file=sys.stderr, flush=True)
 
     # 4. note numbers
-    notes = fix_marks(docs, words, img, lang, ex, changes, upto)
+    # rule 4 numbers an endnote list; footnotes keep the numbers the OCR read at their line starts
+    notes = [(p, b, v) for p in sorted(fn) for v, b in fn[p][1]] if fn else fix_marks(docs, words, img, lang, ex, changes, upto)
 
     # 8. word boxes over the next word (last: every word is in place)
     nb, nw = fix_boxes(docs, img, ex, changes)
