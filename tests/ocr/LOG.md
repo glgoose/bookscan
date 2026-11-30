@@ -200,3 +200,15 @@ The page examples behind ocrfix rule 8 live here, not in the code (the code desc
 - Result: overlaps 30 -> 0 (PDF), gold 28 -> 26 (notes 15 -> 13), text changes only the 2 brace words, regress 0 px against round 15, outline 12/18/48, links 87/22/27, PDF/A-2B passed. Rule 8 alone: about 1 s on 8 cores (first version 68 s, then sorted boxes + bisect).
 - **Metadata:** recipe [book] takes optional publisher, year, isbn, rights (Rummens: from the imprint, p254), written to XMP dc:publisher, dc:date, dc:identifier (urn:isbn:), dc:rights. PDF/A-2B accepts dc: fields but not prism:. The OCR cache key now covers only lang (not all of [book]), so a metadata change costs no OCR run.
 - Full build with OCR: about 4.3 min; cached: about 35 s.
+
+## Round 17: accessibility tags (2026-11-30)
+
+`bookscan/tags.py`, after the link step: a structure tree built from the hOCR and the outline, no OCR rerun.
+
+- **Precondition, measured:** the text layer has one BT..ET block per hOCR line with text and one Tj per word, in hOCR order: 0 mismatches over 252 pages. A page where the counts differ is left untagged and named in the build output (none on Rummens).
+- **pdf.js** finds the tree only through `/StructParents` on the page; with it on the text-layer form alone, `getStructTree` returned an empty root. Both are set.
+- **Headings:** the outline dest names the closest line at or below its top. First version took the first such line in hOCR order and tagged whole hOCR paragraphs: p29 "1. Vrijheid als democratisch project" and "Democratische waarden" share one paragraph and became one H2; p247 picked a stray "7" above "Noten". Now line-level and the closest line. Titelpagina and Imprint have a dest at the page top and tag no line. 76/76 (H1 10, H2 18, H3 48).
+- **Artifacts:** the page image, and band lines (top/bottom 6%) whose text stands on 3+ pages: 234 running heads. Missed: "BESLUIT" (1 page) and "NOTEN" (2 pages), under the repeat threshold, so tagged as P. Rummens has no printed folios in the hOCR.
+- **Links:** 223 /Link elements with /OBJR, each in the paragraph that holds its centre.
+- **Runtime:** first version 16 s, all in unpacking pikepdf content-stream instructions as tuples (~26 us each, ~1250 per page, twice). Reading `.operator` instead: 0.7 s.
+- Result: regress 0 px against round 16, text and word boxes identical on all 252 pages, links 223, outline 78, PDF/A-2B passed, +112 KB (7.61 -> 7.72 MB, +1.5%). Search unchanged: pdf.js 12/12 split words, PDFKit 3/12.

@@ -1,4 +1,4 @@
-"""bookscan build <book-dir>: spread JPEGs -> clean single-page PDF with OCR, page labels and outline."""
+"""bookscan build <book-dir>: spread JPEGs -> clean single-page PDF with OCR, page labels, outline, links and tags."""
 import argparse, hashlib, json, os, subprocess, sys, shutil, tomllib, urllib.request
 from pathlib import Path
 
@@ -143,8 +143,12 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     run(["pdftoc-add", lab, book_dir / pf["toc"], "-o", toc])
     lab.unlink()
     from .links import add_links
-    add_links(toc, final, work / "hocr" / "notes.tsv", r.get("url", []), pf["label_start"])
+    linked = work / "linked.pdf"
+    add_links(toc, linked, work / "hocr" / "notes.tsv", r.get("url", []), pf["label_start"])
     toc.unlink()
+    from .tags import add_tags
+    add_tags(linked, final, work / "hocr")
+    linked.unlink()
     pdfa(final)
     from .check import acceptance
     flagged, _ = acceptance(str(final), str(work))
