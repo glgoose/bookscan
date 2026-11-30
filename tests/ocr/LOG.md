@@ -183,3 +183,8 @@ a test on a machine that runs local LLMs comfortably, with these limits in mind:
 - Gold leak: the gold set was read by LLMs (ADJUDICATION.md), so an LLM corrector's gold score would be flattering.
   Judge it on held-out crops (`changesheet.py`) instead.
 - Keep the image tie: accept an LLM suggestion only when tesseract or Vision reads the same text on the crop.
+
+## Round 15: third outline level and contents-page links (2026-11-30)
+
+- **Outline level 3:** the 48 italic subheadings inside the sections (e.g. p168 "Het democratisch nationalisme") are in `books/rummens/toc.tsv`. Found by layout (a short line with about 30 pt above and 17 pt below, no closing punctuation), 2 added that end in a closing quote (p84, p111), 2 the TOC-name filter had dropped (p31, p94); each checked on a contact sheet. Titles read from the image (6 OCR fixes, e.g. Delberatieve, medtattsering). `pdftoc-add` placed all 48 within 25 pt of the detected line.
+- **Contents links:** each line of the printed contents (pp 5-6) links to the outline entry it names, with the outline's own `/Dest`. Matched by printed page number + title (numbering prefix dropped), so pairs on one page (2 and 2.1 at 57, 6 and 6.1 at 201) go to their own target. p5 "Inleiding ... 7": OCR dropped the 7, matched on title alone. 27/27 lines; pdf.js 4.10.38 and PDFKit 114 forward links, 0 dead. Runtime of the link step 3.7 -> 5.0 s. Regress 0 px, PDF/A-2B passed.

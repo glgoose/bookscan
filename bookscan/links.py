@@ -7,6 +7,9 @@
     only finds where it stands: the run of text-layer words that best matches it, one link per line (PDFium
     hit-tests /Rect, so one box over two lines would also catch the text beside the URL). The build stops when a
     URL-like word in the text layer has no entry, or an entry has no good match.
+  - contents links: each line of a printed contents page links to the outline entry it names (same /Dest as the
+    outline, from toc.tsv), matched by its printed page number and title. The build stops on a numbered line there
+    that names no entry.
   - reader settings: open with the outline shown, the title (not the file name) in the window bar, and the build
     (bookscan commit, ocrfix VERSION) in xmp:CreatorTool.
 
@@ -49,6 +52,72 @@ def line_rects(words):
         if r is None: rects.append(list(w[:4]))
         else: r[:] = [min(r[0], w[0]), min(r[1], w[1]), max(r[2], w[2]), max(r[3], w[3])]
     return rects
+
+
+def outline(pdf):
+    """[(title, page index, /Dest array)] of every outline entry, any depth."""
+    index = {pg.obj.objgen: i for i, pg in enumerate(pdf.pages)}
+    out = []
+    def walk(it):
+        while it is not None:
+            d = it.get("/Dest") or (it.A.get("/D") if "/A" in it else None)
+            if isinstance(d, Array) and len(d) and d[0].objgen in index:
+                out.append((str(it.Title), index[d[0].objgen], d))
+            if "/First" in it: walk(it.First)
+            it = it.get("/Next")
+    if "/Outlines" in pdf.Root and "/First" in pdf.Root.Outlines: walk(pdf.Root.Outlines.First)
+    return out
+
+
+def text_lines(words):
+    """[(rect, [words])] per printed line: words grouped by height, left to right."""
+    lines = []
+    for w in sorted(words, key=lambda w: w[0]):
+        ln = next((l for l in lines if min(l[0][3], w[3]) - max(l[0][1], w[1]) > 0.5 * min(w[3] - w[1], l[0][3] - l[0][1])), None)
+        if ln is None: lines.append([list(w[:4]), [w]])
+        else:
+            r = ln[0]; r[:] = [min(r[0], w[0]), min(r[1], w[1]), max(r[2], w[2]), max(r[3], w[3])]; ln[1].append(w)
+    return lines
+
+
+def covers(title, text):
+    """Share of the outline title (numbering and 'Inleiding:' prefixes dropped) found in order in the line text."""
+    t = squash(re.sub(r"^(\d+(\.\d+)*\.?\s+|[^:]{1,20}:\s+)", "", title))
+    m = difflib.SequenceMatcher(None, t, squash(text), autojunk=False)
+    return sum(b.size for b in m.get_matching_blocks()) / max(1, len(t))
+
+
+def toc_lines(fz, entries, label_start):
+    """Printed contents pages: [(page, rect, dest)] for each line that ends in the printed page number of an
+    outline entry and names it, plus the numbered lines that match none (the build stops on those). A page counts
+    as a contents page when at least 3 of its lines match; there a line without a number is matched on its title."""
+    by_label = {}
+    for title, p, d in entries: by_label.setdefault(p + label_start, []).append((title, d))
+    hits, missed = [], []
+    for p in range(len(fz)):
+        found, numbered, bare = [], [], []
+        for rect, ws in text_lines(fz[p].get_text("words", sort=False)):
+            n = re.fullmatch(r"\d{1,4}", ws[-1][4])
+            if not n: bare.append((rect, " ".join(w[4] for w in ws)))
+            if not n or len(ws) < 2: continue
+            text = " ".join(w[4] for w in ws[:-1])
+            numbered.append(text)
+            best = max(((covers(t, text), d) for t, d in by_label.get(int(n[0]), [])), default=(0, None), key=lambda x: x[0])
+            if best[0] >= 0.8: found.append((p, rect, best[1], text))
+        if len(found) >= 3:
+            # a line whose page number OCR dropped (Rummens p5: Inleiding ... 7): matched on its title alone, only
+            # against entries no numbered line took, and only when it names nearly all of a title of 8+ letters
+            used = {id(f[2]) for f in found}
+            free = [(t, d) for t, _, d in entries if id(d) not in used and len(squash(t)) >= 8]
+            for rect, text in bare:
+                best = max(((covers(t, text), t, d) for t, d in free), default=(0, "", None), key=lambda x: x[0])
+                if best[0] >= 0.9:
+                    found.append((p, rect, best[2], text))
+                    free = [x for x in free if x[1] is not best[2]]
+            hits += found
+            done = {f[3] for f in found}
+            missed += [f"page {p + label_start}: contents line {t!r} has no outline entry" for t in numbered if t not in done]
+    return hits, missed
 
 
 def provenance():
@@ -121,8 +190,13 @@ def add_links(src, dst, notes_tsv, urls, label_start):
         ws = words.get(p) or fz[p].get_text("words", sort=False)
         bad += [f"page {p + label_start}: {w[4]!r} has no [[url]] entry in the recipe"
                 for k, w in enumerate(ws) if URLISH.match(w[4]) and (p, k) not in covered]
+    # printed contents pages -> the outline's own targets
+    hits, missed = toc_lines(fz, outline(pdf), label_start)
+    for p, r, d, _ in hits:
+        annot(p, [r[0] - PAD, r[1] - PAD, r[2] + PAD, r[3] + PAD], dict(Dest=d))
+    bad += missed
     if bad:
-        print("links: URLs not linked:\n  " + "\n  ".join(bad), file=sys.stderr)
+        print("links: not linked:\n  " + "\n  ".join(bad), file=sys.stderr)
         sys.exit(1)
 
     # reader settings and provenance
@@ -132,6 +206,7 @@ def add_links(src, dst, notes_tsv, urls, label_start):
     with pdf.open_metadata(set_pikepdf_as_editor=False) as m:
         m["xmp:CreatorTool"] = tool
     pdf.save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)
-    print(f"links: {len(both)} notes linked both ways, {nurl} URL links ({len(urls)} URLs), {tool}, "
+    print(f"links: {len(both)} notes linked both ways, {nurl} URL links ({len(urls)} URLs), "
+          f"{len(hits)} contents lines on pages {sorted({p + label_start for p, *_ in hits})}, {tool}, "
           f"{time.time() - t0:.1f}s" + (f"; marks or notes without a partner: {lone}" if lone else ""), file=sys.stderr)
     return len(both), nurl
