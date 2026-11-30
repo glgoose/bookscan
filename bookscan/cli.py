@@ -25,10 +25,16 @@ def run(cmd):
         error(f"{cmd[0]} failed (exit {r.returncode})")
 
 
-def set_labels(src, dst, start):
-    """Decimal page labels, numbering `start` on the first PDF page (as the prototype labels.py)."""
+def set_labels(src, dst, start, book):
+    """Decimal page labels, numbering `start` on the first PDF page (as the prototype labels.py), and the
+    document metadata from recipe [book]. Set here, not in OCR: ocrmypdf's render phase builds its own options and
+    wrote an empty Info dict, and a cached ocr.pdf would keep it (2026-11-30). pikepdf mirrors XMP into Info."""
     with pikepdf.open(src) as pdf:
         pdf.Root.PageLabels = Dictionary(Nums=Array([0, Dictionary(S=Name.D, St=start)]))
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as m:
+            m["dc:title"], m["dc:creator"] = book["title"], [book["author"]]
+            m["dc:description"], m["pdf:Keywords"] = book["subject"], book["keywords"]
+            m["dc:language"] = [book.get("lang", "nld")[:2]]
         pdf.save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)
 
 
@@ -113,7 +119,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
         run([*phase, "render", hocr, ocr, jobs])
         raw.unlink()
         state_f.write_text(json.dumps({"ocr": ocr_key}))
-    set_labels(ocr, lab, pf["label_start"])
+    set_labels(ocr, lab, pf["label_start"], b)
     run(["pdftoc-add", lab, book_dir / pf["toc"], "-o", final])
     lab.unlink()
     from .check import acceptance
