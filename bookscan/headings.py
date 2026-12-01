@@ -16,7 +16,7 @@ from pathlib import Path
 from lxml import etree
 
 NS = "{http://www.w3.org/1999/xhtml}"
-import bookscan._rules  # noqa: F401  (puts ~/dotfiles/lib/python on sys.path)
+import bookscan._rules  # noqa: F401  (puts ~/projects/pdf-tools/lib on sys.path)
 from tocdraft import LABEL, BIG, BIG_TITLE, TOP, SMALLER, FRONT, SMALL, cased, block, title, size_rows  # noqa: E402,F401
 
 

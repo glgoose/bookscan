@@ -4,7 +4,7 @@ run at SHORT_MIN_IN (one hit flags a page), reported separately with a contact s
 import os, sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
-from ._rules import *  # noqa: F401,F403  (puts ~/dotfiles/lib/python on sys.path)
+from ._rules import *  # noqa: F401,F403  (puts ~/projects/pdf-tools/lib on sys.path)
 
 SHORT_MIN_IN = 0.2
 MAX_FALSE_SHORT = 5    # kill criterion: more short-run pages than this on the current good PDF drops the run.

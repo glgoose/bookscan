@@ -159,9 +159,12 @@ def add_tags(src, dst, hocr_dir):
         art = [bool(artifact(E, b, t)) for _, b, t in ls]
         role = {}
         for top, depth, title in heads.get(i, []):
-            below = [j for j in range(len(ls)) if not art[j] and top_pt[j] <= top + 2]
+            # the line the dest points at is the heading even where it is the page's top row and its text is a
+            # running head elsewhere (a chapter opener has no running head, so its title is the top row)
+            below = [j for j in range(len(ls)) if top_pt[j] <= top + 2 and (not art[j] or covers(title, ls[j][2]) >= 0.9)]
             if not below: continue
             j = max(below, key=lambda j: top_pt[j])
+            art[j] = False
             role[j] = Name("/H%d" % min(depth, 6))
             text = ls[j][2]
             for n in range(j + 1, min(j + 3, len(ls))):
