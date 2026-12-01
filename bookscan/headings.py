@@ -10,15 +10,14 @@ crisis", "1. The Origin of Negation").
 Measured on Rummens against its toc.tsv (2026-11-30, tests/ocr/LOG.md): every depth-1 entry is found; sections set
 in body size (depth 2 and 3) cannot be found by size and stay for a hand-written toc.tsv. All headings are depth 1.
 A front-matter page (before the first decimal page label, or the first FRONT pages) with display type (BIG_TITLE times the median) is the title page: one page-top entry."""
-import re, statistics, sys
+import re, sys
 from pathlib import Path
 
 from lxml import etree
 
 NS = "{http://www.w3.org/1999/xhtml}"
-LABEL, BIG, BIG_TITLE, TOP, SMALLER, FRONT = 1.2, 1.45, 3.5, 0.1, 0.85, 4
-SMALL = {"a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with",
-         "de", "het", "een", "en", "van", "in", "op", "der", "die", "das", "und", "le", "la", "les", "et", "du", "des"}
+import bookscan._rules  # noqa: F401  (puts ~/dotfiles/lib/python on sys.path)
+from tocdraft import LABEL, BIG, BIG_TITLE, TOP, SMALLER, FRONT, SMALL, cased, block, title, size_rows  # noqa: E402,F401
 
 
 def lines(path):
@@ -34,50 +33,10 @@ def lines(path):
     return H, sorted(out)
 
 
-def cased(s):
-    """All-caps text in title case, short words lower; mixed case stays as printed."""
-    if s != s.upper(): return s
-    def cap(w): return re.sub(r"(^|-)(\W*)(\w)", lambda m: m[1] + m[2] + m[3].upper(), w)
-    return " ".join(w if k and w in SMALL else cap(w) for k, w in enumerate(s.lower().split()))
-
-
-def block(H, ls, med):
-    """The heading block that opens the page: [(x_size ratio, text)], or []."""
-    out = []
-    for y, x, t in ls:
-        r = x / med
-        if not out and y < TOP * H and r < BIG: continue   # running head or folio above the block
-        if r < LABEL: break
-        out.append((r, t))
-    if not any(r >= BIG for r, _ in out) or not any(re.search(r"[^\W\d_]{3}", t) for _, t in out): return []
-    return out
-
-
-def title(b):
-    """'Label: Title' or 'N. Title' when the first line is smaller or a bare number, else the lines joined."""
-    first, rest = b[0], b[1:]
-    if rest and (re.fullmatch(r"\d{1,3}|[IVXLC]{1,6}", first[1]) or first[0] < SMALLER * max(r for r, _ in rest)):
-        body = " ".join(t for _, t in rest)
-        return f"{first[1]}. {cased(body)}" if re.fullmatch(r"\d{1,3}|[IVXLC]{1,6}", first[1]) else f"{cased(first[1]).rstrip(':.')}: {cased(body)}"
-    return cased(" ".join(t for _, t in b))
-
-
 def auto_toc(hocr_dir, labels, out_tsv):
     """Write out_tsv from the hOCR; returns the number of entries."""
     pages = [lines(p) for p in sorted(Path(hocr_dir).glob("*_ocr_hocr.hocr"))]
-    med = statistics.median(x for _, ls in pages for _, x, _ in ls)
-    # front matter: the pages before the first decimal label; with label_start (all decimal) the first FRONT pages
-    one = next((i for i, l in enumerate(labels) if l.isdigit()), len(labels)) or FRONT
-    rows, title_page = [], False
-    for i, (H, ls) in enumerate(pages):
-        b = block(H, ls, med)
-        if not b: continue
-        if i < one and max(r for r, _ in b) >= BIG_TITLE:
-            if not title_page: rows.append((i + 1, "", "Title page"))
-            title_page = True
-            continue
-        search = next(t for _, t in b if re.search(r"[^\W\d_]{3}", t))
-        rows.append((i + 1, search.replace("\t", " "), title(b).replace("\t", " ")))
+    rows = size_rows(pages, labels)
     with open(out_tsv, "w") as f:
         f.write("# made by bookscan from type size; copy to the book folder as toc.tsv to correct it\n")
         for p, s, t in rows: f.write(f"{p}\t{s}\t{t}\n")
