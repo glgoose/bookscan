@@ -58,11 +58,12 @@ from lxml import etree
 from PIL import Image
 from scipy import ndimage
 
-VERSION = "7"
+VERSION = "8"
 THRESH = 90
 NS = "{http://www.w3.org/1999/xhtml}"
 TR = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-"})
 LIG = re.compile(r"f[hmnt]")
+QUOTES = tuple("\"'\u2018\u2019\u201c\u201d")
 
 
 def n(s):
@@ -129,11 +130,12 @@ def vision(img):
     return " ".join(o.topCandidates_(1)[0].string() for o in (r.results() or []))
 
 
-def tess(img, psm, lang):
-    """(text, confidence) of a single-word read (psm 8), or (text, -1) of a line read (psm 7)."""
+def tess(img, psm, lang, chars=None):
+    """(text, confidence) of a single-word read (psm 8), or (text, -1) of a line read (psm 7); `chars` limits the
+    characters tesseract may output."""
     with tempfile.NamedTemporaryFile(suffix=".png") as f:
         img.save(f.name, dpi=(900, 900))
-        out = subprocess.run(["tesseract", f.name, "-", "--psm", str(psm), "-l", lang, "tsv"],
+        out = subprocess.run(["tesseract", f.name, "-", "--psm", str(psm), "-l", lang, *(["-c", f"tessedit_char_whitelist={chars}"] if chars else []), "tsv"],
                              capture_output=True, text=True).stdout
     ws = [r.split("\t") for r in out.splitlines()[1:]]
     ws = [r for r in ws if len(r) == 12 and r[0] == "5" and r[11].strip()]
@@ -150,6 +152,46 @@ def read_word(a):
 def read_vision(a):
     path, bb = a
     return vision(crop(path, bb))
+
+
+def sup_span(path, bb):
+    """The x-range of raised ink (a superscript note number) at the left edge of a word box, followed left past
+    the box while the raised ink goes on (the OCR box often starts inside the number); None when the word starts
+    with full-height ink. Raised = ink above 0.6 of the box height and none below it."""
+    x0, y0, x1, y1 = bb
+    L = 60
+    ink = np.array(page_image(path).crop((x0 - L, y0 - 4, x1, y1))) < 128
+    mid = 4 + int(0.6 * (y1 - y0))
+    raised = lambda x: ink[:mid, x].any() and not ink[mid:, x].any()
+    full = lambda x: ink[mid:, x].any()
+    r = L
+    while r < ink.shape[1] and not full(r): r += 1
+    if r == ink.shape[1] or not any(raised(x) for x in range(L - 3, r)): return None
+    l, gap = L, 0
+    while l > 0 and gap < 6:   # left until full-height ink or 6 blank columns
+        l -= 1
+        if full(l): l += 1; break
+        gap = 0 if raised(l) else gap + 1
+    l += gap
+    while r > l and not raised(r - 1): r -= 1
+    return (x0 - L + l, y0 - 4, x0 - L + r, y1) if r - l >= 4 else None
+
+
+def read_sup(a):
+    """(tesseract, Vision) reading of the raised ink at a word's left edge, or None if there is none."""
+    path, bb, lang = a
+    sp = sup_span(path, bb)
+    if not sp: return None
+    c = crop(path, sp, scale=4)
+    return tess(c, 8, lang, "0123456789")[0], vision(c)
+
+
+def glued(o, new):
+    """Rule 1's new reading is the old word with one extra leading glyph that is not a digit, and the old word
+    (past any digits) starts with a capital: a superscript note number read as a letter or symbol."""
+    a, b = n(o), n(new)
+    rest = a.lstrip("0123456789")
+    return len(b) == len(a) + 1 and b[1:] == a and not b[0].isdigit() and rest[:1].isupper()
 
 
 YEAR = re.compile(r"^([(\[]?)((?:1[5-9]|20)[0-9A-Za-z|])([)\],.;:]*)$")
@@ -718,12 +760,14 @@ def correct(wd, tifs, lang="nld", jobs=None):
 
     # 1. re-read low-confidence words
     low = [(p, w) for p in docs for w in words[p] if conf(w) < THRESH]
+    sup = []
     print(f"ocrfix: re-reading {len(low)} words under confidence {THRESH}", file=sys.stderr, flush=True)
     for k, ((p, w), (t, tc, v)) in enumerate(zip(low, ex.map(read_word, [(img[p], bbox(w), lang) for p, w in low],
                                                               chunksize=16)), 1):
         if w.getparent() is None: continue   # dropped above as a duplicate
         o, oc = w.text or "", conf(w)
         new = choose(o, oc, t, tc, v)
+        if new and glued(o, new): sup.append((p, w, new)); continue
         if new:
             changes.append((p, *bbox(w), o, oc, new, max(tc, 0))); set_word(w, new, max(tc, 0))
             nx = w.getnext()   # the same ink read twice: tesseract also gave the tail its own, overlapping box
@@ -732,6 +776,18 @@ def correct(wd, tifs, lang="nld", jobs=None):
                 changes.append((p, *bbox(nx), nx.text, conf(nx), "", 0))
                 w.tail = nx.tail; w.getparent().remove(nx)
         if k % 500 == 0: print(f"  {k}/{len(low)}", file=sys.stderr, flush=True)
+    # a superscript note number glued to its word and read as a letter ("⁵Marx," -> "SMarx,"): read the raised ink
+    # alone. Both engines give the same digits: they replace the glyph. A quote mark keeps the new reading. Anything
+    # else keeps the old word (tiny superscripts read right on both engines in only a few cases: Roberts 3 of 34)
+    k = 0
+    for (p, w, new), r in zip(sup, ex.map(read_sup, [(img[p], bbox(w), lang) for p, w, _ in sup])):
+        o, oc = w.text or "", conf(w)
+        if r is None: continue
+        t, v = n(r[0]), re.sub(r"\D", "", n(r[1]))
+        if t.isdigit() and t == v: new = t + n(o).lstrip("0123456789"); k += 1
+        elif not (t[:1] in QUOTES and n(r[1])[:1] in QUOTES + ("",)): continue
+        changes.append((p, *bbox(w), o, oc, new, oc)); set_word(w, new, oc)
+    print(f"ocrfix: {len(sup)} words with a glued leading glyph, {k} read as superscript numbers", file=sys.stderr, flush=True)
 
     # 2. fi ligatures read as fh/fm/fn/ft
     lig = [(p, w) for p in docs for w in words[p] if LIG.search(w.text or "") and w.getparent() is not None]
