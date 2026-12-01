@@ -245,3 +245,17 @@ Experiments that did not make it (/radical):
 | headings by type size | depth 1 10/10 | built |
 
 **Apple Vision broke, ocrfix did not notice.** During this round accurate recognition (level 0) started failing system-wide on this Mac: `e5rt ... precompiled_compute_operation ... 13`, from Python and from a Swift script alike; fast mode (level 1) still reads. `vision()` ignored the result of `performRequests_error_` and returned '', so every rule that compares with a Vision read (1, 2, 3, 5, 7, 8) quietly did less. Rummens rebuilt with fresh tesseract output (state.json had no "tess" key yet): gold char errors 26 -> 39, note pairs 87 -> 72 (marks on p103 "staat.”" and p154 "extremisme.*" missed, so rule 4 numbered nothing on p251). HEAD's ocrfix on the same hOCR gives the same counts, so the cause is Vision, not this round's code; page images 0/252 differ. Fix: `vision()` raises on a refused request, and `correct()` starts with a self-test (render "Hello world", read it) that stops the build with the error and "restart the Mac". Tested both ways: stops at level 0 now, passes with level 1. Catalano and Roberts were corrected while Vision was down, so their ocrfix counts above are lower bounds; rebuild all three once Vision reads again.
+
+**After a restart (2026-12-01) Vision reads again.** Rebuilt with tesseract reused and ocrfix rerun:
+
+| book | gold char errors | note pairs | headings tagged | veraPDF 2a + ua1 |
+| --- | --- | --- | --- | --- |
+| Rummens | 26 (was 39 with Vision down) | 87/87 | 76 (10/18/48) | pass |
+| Catalano | no gold | 103 | 25 of 26 entries (title page tags no line) | pass |
+| Roberts | no gold | 187 (188 with Vision down) | 8 | pass |
+
+Rummens page images 0/252 differ from the degraded build. Its final.pdf replaced the Zotero attachment (new key PEXHH5YQ, old Q6G9KVXD in the trash; no annotations to move).
+
+- **Tags fix:** with the row-based running-head rule of this round, a chapter opener's title is the page's top row and its text repeats as a running head elsewhere, so it was marked Artifact and the outline's H1 fell on the next line: Rummens lost the H1 of chapters 2 and 6 (76 -> 74 headings) and note 1, whose line under "Noten" took the H1. The line the outline dest points at is now never an artifact (`covers(title, text) >= 0.9`). The change landed inside commit a04cf8f (made by another session that committed the working tree), not under its own message.
+- **Open, Roberts:** with Vision on, rule 1 re-reads a footnote number glued to its word as a letter: pdf p75 "⁵Marx," -> "SMarx,", "⁶British" -> "¢British", "power,⁴" -> "power,*". The page then has no marks or notes in notes.tsv. A superscript digit at the start of a footnote line (or after body punctuation) should be split off before rule 1 compares readings.
+
