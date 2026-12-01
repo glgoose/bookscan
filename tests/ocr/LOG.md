@@ -276,3 +276,17 @@ Rummens page images 0/252 differ from the degraded build. Its final.pdf replaced
   - Second run (fresh calls, 148 strips in 6 calls): 29 -> 5 char errors (WER 6), 18 edits, 0 new errors. Left: contents page number "7" (no line-end ink found or not returned), "(… )" (Claude's "( ... )" is a replace shape the mapper refuses), "Antwerpen/ Amsterdam", "beginselverklaringo".
   - Held-out pages 17 to 32 (119 strips, 5 calls): 2 edits, both right on the scan crop (p22 "cen" -> "een", p31 "eerst" -> "eerst’,"). Refused: p27 drop cap "H: et" read as "Het" (a merge across the drop cap, left), "(…)" -> "(...)".
   - Not yet measured: wall time and usage for a whole book; Roberts superscripts through this pass.
+- **Round 23, which model, which route, what it costs (/radical, 01-12-2026).** Same 5 pages for every arm (3, 126, 248, 249, 250: the pages with errors left after round 22, 65 strips). Lines still wrong on those pages after the pass:
+
+  | arm | lines wrong | calls | tokens: cache write / cache read / output |
+  | --- | --- | --- | --- |
+  | sonnet, round 22 run | 4 | (part of 6) | |
+  | sonnet, second run | 4 (fixed "Antwerpen/ Amsterdam", lost "1.") | 3 | 122k / 353k / 8.8k |
+  | opus | 3 (fixed "Antwerpen/ Amsterdam") | 3 | 171k / 368k / 7.0k |
+  | sonnet, images inline (one stream-json message, no Read calls) | 4 | 3 | 131k / 32k / 4.8k, `total_cost_usd` 0.58 |
+
+  - Opus is within the spread of two Sonnet runs: the same model fixes "7", "1." or "Antwerpen/" on one run and not the next. No model reads "beginselverklaring0" or keeps "Zeitgeist’." with its period on every run.
+  - Inline images: same result, a tenth of the cache reads and half the output. Each Read call re-sends the conversation, which is what the cache reads are.
+  - Bug found in the inline replay: on p248 a note number is its own OCR line ("19"), Claude returned the whole note for it, and the insert rule placed it over the unboxed ink of the line: 15 lines doubled. An insert is now one word of at most 6 characters (llmfix VERSION 2).
+  - Triage by tesseract confidence, no calls: strips whose lowest word confidence is under 80 are 61 of 148 on the gold pages and hold all 15 strips with an error (threshold set on these pages). On the held-out pages the strip with "cen" has minimum 85 (tesseract gives "cen" 93), so the filter would have missed it.
+  - A URL misread can be settled without a model: both n-va.be forms 404 today, but the Wayback Machine has a 2020 snapshot of ".../beginselverklaring0.1.pdf" and none of the "o" form.
