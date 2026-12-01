@@ -1,9 +1,13 @@
-"""Count words the macOS Dutch spell checker rejects, per PDF (a rough OCR error proxy). Usage: spellcount.py a.pdf b.pdf ..."""
+"""Count words the macOS spell checker rejects, per PDF (a rough OCR error proxy).
+Usage: spellcount.py [--lang nl|en|...] [--list] a.pdf b.pdf ... (default nl)"""
 import re, subprocess, sys
 from AppKit import NSSpellChecker
 sc = NSSpellChecker.sharedSpellChecker()
-sc.setLanguage_("nl")
-for f in [a for a in sys.argv[1:] if not a.startswith("--")]:
+args = sys.argv[1:]
+lang = args[args.index("--lang") + 1] if "--lang" in args else "nl"
+if not sc.setLanguage_(lang): sys.exit(f"spellcount: no spell checker for {lang!r}")
+files = [a for k, a in enumerate(args) if not a.startswith("--") and (k == 0 or args[k - 1] != "--lang")]
+for f in files:
     text = subprocess.run(["pdftotext", f, "-"], capture_output=True, text=True).stdout
     text = re.sub(r"(\w)-\n+(?=\w)", r"\1", text)  # join words hyphenated at a line end
     words = re.findall(r"[^\W\d_]{3,}", text)
