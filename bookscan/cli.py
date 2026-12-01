@@ -5,11 +5,12 @@ from pathlib import Path
 import pikepdf
 from pikepdf import Dictionary
 
-from .split import split, raw_files
+from . import _rules  # noqa: F401  (puts ~/projects/pdf-tools/lib on sys.path)
+from scansplit import split, raw_files
 from .assemble import assemble
 from .splice import splice
 from .labels import nums, page_labels
-from .ocrfix import VERSION as OCRFIX
+from ocrfix import VERSION as OCRFIX
 
 
 def error(msg):
@@ -163,7 +164,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
             hocr_raw.mkdir()
             for f in hocr.glob("*_ocr_hocr.hocr"): shutil.copy2(f, hocr_raw / f.name)
             raw.unlink()
-        from .ocrfix import correct
+        from ocrfix import correct
         correct(hocr, tifs, lang, jobs)
         run([*phase, "render", hocr, ocr, jobs])
         state_f.write_text(json.dumps({"ocr": ocr_key, "tess": tess_key}))

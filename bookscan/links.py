@@ -171,7 +171,7 @@ def toc_lines(fz, entries, labels):
 
 
 def provenance():
-    from .ocrfix import VERSION
+    from ocrfix import VERSION
     repo = Path(__file__).resolve().parent.parent
     git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True).stdout.strip()
     rev = git("rev-parse", "--short", "HEAD") or "unknown"
