@@ -144,6 +144,8 @@ def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre
     are computed on the first run and written to `frames_path`; later runs reuse them unless `reframe`, so a
     re-imaged page keeps the exact geometry of the OCR'd PDF. Returns (list of rendered TIFF paths, locked)."""
     pages = json.load(open(outdir + "/pages.json"))
+    for p in pages:   # the PNGs sit next to pages.json; its absolute paths go stale when a book folder moves
+        p["file"] = os.path.join(outdir, os.path.basename(p["file"]))
     drop = set(drop)
     pages = [p for p in pages if key(p) not in drop]
     settings = {"drop": sorted(drop), "scale": scale, "centre": centre, "align": align or {}}
