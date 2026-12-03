@@ -13,6 +13,7 @@ dependencies = [
     "lxml>=6.2.1",
     "pyobjc-framework-vision>=13.1",
     "curl-cffi>=0.17.0",
+    "claude-agent-sdk>=0.2.189",
 ]
 
 [project.scripts]

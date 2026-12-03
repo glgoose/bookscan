@@ -11,6 +11,7 @@ from .assemble import assemble
 from .splice import splice
 from .labels import nums, page_labels
 from ocrfix import VERSION as OCRFIX
+from llmfix import VERSION as LLMFIX, MODEL as LLMFIX_MODEL
 
 
 def error(msg):
@@ -136,7 +137,11 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     # OCR is valid for one frame geometry and one set of OCR inputs (language, models, ocrfix). Not the rest of
     # [book]: metadata is set at the labels step, so a new recipe field must not cost an OCR run.
     tess_key = digest(frames.read_text(), b.get("lang", "nld"), "tessdata_best")
-    ocr_key = digest(tess_key, "ocrfix", OCRFIX)
+    # [ocr] llmfix = true: Claude proofreads the hOCR after ocrfix (pdf-tools lib/llmfix.py; costs Claude usage,
+    # cached per strip so a rebuild only pays for strips that changed). model = "sonnet" by default.
+    oc = r.get("ocr", {})
+    llm = oc.get("model", LLMFIX_MODEL) if oc.get("llmfix") else None
+    ocr_key = digest(tess_key, "ocrfix", OCRFIX, *(("llmfix", LLMFIX, llm) if llm else ()))
     state = json.loads(state_f.read_text()) if state_f.exists() else {}
     hocr, hocr_raw = work / "hocr", work / "hocr-raw"   # hocr-raw: tesseract's output before ocrfix
     if locked and ocr.exists() and state.get("ocr") == ocr_key:
@@ -166,6 +171,9 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
             raw.unlink()
         from ocrfix import correct
         correct(hocr, tifs, lang, jobs)
+        if llm:
+            from llmfix import proofread
+            proofread(hocr, tifs, lang, pages=None, model=llm)
         run([*phase, "render", hocr, ocr, jobs])
         state_f.write_text(json.dumps({"ocr": ocr_key, "tess": tess_key}))
     labels = page_labels(pf, hocr, len(tifs))
