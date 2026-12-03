@@ -11,7 +11,7 @@ from .assemble import assemble
 from .splice import splice
 from .labels import nums, page_labels
 from ocrfix import VERSION as OCRFIX
-from llmfix import VERSION as LLMFIX, MODEL as LLMFIX_MODEL
+from llmfix import VERSION as LLMFIX, APPLY as LLMFIX_APPLY, MODEL as LLMFIX_MODEL
 
 
 def error(msg):
@@ -141,7 +141,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     # cached per strip so a rebuild only pays for strips that changed). model = "sonnet" by default.
     oc = r.get("ocr", {})
     llm = oc.get("model", LLMFIX_MODEL) if oc.get("llmfix") else None
-    ocr_key = digest(tess_key, "ocrfix", OCRFIX, *(("llmfix", LLMFIX, llm) if llm else ()))
+    ocr_key = digest(tess_key, "ocrfix", OCRFIX, *(("llmfix", LLMFIX, LLMFIX_APPLY, llm) if llm else ()))
     state = json.loads(state_f.read_text()) if state_f.exists() else {}
     hocr, hocr_raw = work / "hocr", work / "hocr-raw"   # hocr-raw: tesseract's output before ocrfix
     if locked and ocr.exists() and state.get("ocr") == ocr_key:
