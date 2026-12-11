@@ -12,6 +12,7 @@ from pathlib import Path
 import cv2, numpy as np
 from PIL import Image
 
+from .assemble import edge_streaks
 from ._rules import speck_mask
 
 WORD = re.compile(r'class=.ocrx_word.[^>]*?title="[^"]*?bbox (\d+) (\d+) (\d+) (\d+);?\s*(?:x_wconf (\d+))?[^"]*"[^>]*>(.*?)</span>', re.S)
@@ -35,7 +36,7 @@ def clean_one(job):
     K = dpi / 300
     ink = (np.array(im.convert("L")) < 128).astype(np.uint8)
     mask, _ = speck_mask(ink, int(80 * K * K), max(1, int(round(12 * K))), 0)
-    rem = (mask > 0) & (ink > 0)
+    rem = ((mask > 0) | edge_streaks(ink > 0, K)) & (ink > 0)   # scan-edge lines go whatever the OCR says (a shift can leave one assemble missed)
     kept = 0
     if rem.any():
         boxes = word_boxes(hocr_file) if hocr_file and Path(hocr_file).exists() else []

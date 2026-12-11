@@ -47,6 +47,19 @@ def build_refs(pages):
         refs[(sp, sd)] = [r["x0"] + dx, r["y0"] + dy]
     return refs, side_ref
 
+def edge_streaks(ink, K):
+    """Mask of thin tall ink in the outer 200 px band (also dashed pieces) or long thick shadow lines there: the
+    edge of a photocopied page, never a letter or rule (those lie inside the frame)."""
+    H, W = ink.shape
+    k, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    band = 200 * K; bad = []
+    for i in range(1, k):
+        x, y, w, h = st[i, :4]
+        if not (x + w < band or x > W - band) or h < 5 * w: continue
+        if (w <= 14 * K and h >= 40 * K) or (w <= 40 * K and h >= 0.25 * H): bad.append(i)
+    return np.isin(lab, bad)
+
+
 def render(args):
     p, ref, cw, ch, out, K, bw_median = args
     g = cv2.imread(p["file"], 0)
@@ -93,6 +106,7 @@ def render(args):
     inv = (~bw).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(inv, connectivity=8)   # plus loose dots < 4 px anywhere
     bw = bw | np.isin(lab, np.nonzero(st[:, cv2.CC_STAT_AREA] < max(2, int(round(4*K))))[0])
+    bw = bw | edge_streaks(~bw, K)   # scan-edge shadow lines: gone before the ink extent (and so the centring) is measured
     # count ink outside ref frame (would be clipped)
     clipped = 0
     if p["bbox"] and not fit:
@@ -123,7 +137,7 @@ def centre_shifts(pages, cw, align):
         e = ext.get(o)
         if not e: out[o] = 0; continue
         l, r = e; n = int(os.path.basename(o)[:3])
-        how = align.get(str(n))
+        how = align.get(str(n), align.get("*"))
         if how is None:
             w = r - l
             if w >= BODY_FRAC * mw: how = "body"
