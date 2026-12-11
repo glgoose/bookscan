@@ -194,7 +194,14 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     add_links(toc, linked, work / "hocr" / "notes.tsv", r.get("url", []), labels, toc_auto)
     toc.unlink()
     from .tags import add_tags
-    add_tags(linked, final, work / "hocr")
+    if "cover" in r:   # colour cover pages (cover.py), added last so links, tags and outline are already in place
+        from .cover import add_cover
+        tagged = work / "tagged.pdf"
+        add_tags(linked, tagged, work / "hocr")
+        add_cover(tagged, final, r["cover"], book_dir)
+        tagged.unlink()
+    else:
+        add_tags(linked, final, work / "hocr")
     linked.unlink()
     pdfa(final)
     from .check import acceptance
