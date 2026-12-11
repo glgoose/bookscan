@@ -9,6 +9,7 @@ from PIL import Image
 from ._rules import speck_mask
 from concurrent.futures import ProcessPoolExecutor
 
+FIT_PX = 60  # ink this far outside the frame (px, summed over the four sides): the page is shrunk to fit
 M = 90  # white margin around the text frame, px (300 dpi)
 
 def med(v): return int(np.median(v))
@@ -59,9 +60,28 @@ def render(args):
     if sx0 < 0: dx0 = -sx0; sx0 = 0
     if sy0 < 0: dy0 = -sy0; sy0 = 0
     sx1 = min(sx1, g.shape[1]); sy1 = min(sy1, g.shape[0])
-    crop = g[sy0:sy1, sx0:sx1]
-    h, w = crop.shape
-    canvas[dy0:dy0+h, dx0:dx0+w] = crop[:ch-dy0, :cw-dx0]
+    fit = False
+    if p["bbox"]:   # ink well outside the frame (an advert printed to the page edge): shrink the page to fit, not cut it
+        b = list(p["bbox"])
+        n, _, st, _ = cv2.connectedComponentsWithStats((g < 110).astype(np.uint8), connectivity=8)
+        for x, y, w, h, a in st[1:]:   # big solid blocks (an advert's black header) the text bbox may have left out
+            if a > 20000 and x > 0 and y > 0 and x + w < g.shape[1] and y + h < g.shape[0]:
+                b = [min(b[0], x), min(b[1], y), max(b[2], x + w), max(b[3], y + h)]
+        out_px = max(0, x0 - b[0]) + max(0, b[2] - x1) + max(0, y0 - b[1]) + max(0, b[3] - y1)
+        if out_px > FIT_PX:
+            wx0, wy0 = max(0, min(x0, b[0]) - M), max(0, min(y0, b[1]) - M)
+            wx1, wy1 = min(g.shape[1], max(x1, b[2]) + M), min(g.shape[0], max(y1, b[3]) + M)
+            crop = g[wy0:wy1, wx0:wx1]
+            f = min(cw / crop.shape[1], ch / crop.shape[0], 1.0)
+            crop = cv2.resize(crop, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+            h, w = crop.shape
+            oy, ox = (ch - h) // 2, (cw - w) // 2
+            canvas[oy:oy+h, ox:ox+w] = crop
+            fit = True
+    if not fit:
+        crop = g[sy0:sy1, sx0:sx1]
+        h, w = crop.shape
+        canvas[dy0:dy0+h, dx0:dx0+w] = crop[:ch-dy0, :cw-dx0]
     dpi=300
     if K != 1:
         canvas = cv2.resize(canvas, None, fx=K, fy=K, interpolation=cv2.INTER_AREA); dpi=int(300*K)
@@ -79,7 +99,7 @@ def render(args):
     bw = bw | speck_mask(inv, int(80*K*K), max(1, int(round(25*K))), int(round(150*K)))[0]
     # count ink outside ref frame (would be clipped)
     clipped = 0
-    if p["bbox"]:
+    if p["bbox"] and not fit:
         b = p["bbox"]; clipped = max(0, x0 - b[0]) + max(0, b[2] - x1) + max(0, y0 - b[1]) + max(0, b[3] - y1)
     im = Image.fromarray(bw.astype(np.uint8) * 255).convert("1")
     im.save(out, compression="group4", dpi=(dpi, dpi))
