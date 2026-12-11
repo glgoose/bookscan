@@ -9,6 +9,7 @@ from . import _rules  # noqa: F401  (puts ~/projects/pdf-tools/lib on sys.path)
 from scansplit import split, raw_files
 from .assemble import assemble
 from .splice import splice
+from .despeckle import clean_tifs
 from .labels import nums, page_labels
 from ocrfix import VERSION as OCRFIX
 from llmfix import VERSION as LLMFIX, APPLY as LLMFIX_APPLY, MODEL as LLMFIX_MODEL
@@ -149,9 +150,9 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     if locked and ocr.exists() and state.get("ocr") == ocr_key:
         nums = {int(Path(t).stem) for t in rendered}
         tmp = work / "ocr.splice.pdf"
-        changed = splice(ocr, tifs, tmp, pages=nums)
+        changed = splice(ocr, clean_tifs(tifs, hocr, work / "tifclean"), tmp)
         os.replace(tmp, ocr)
-        print(f"splice: {len(changed)} of {len(nums)} re-imaged pages changed, OCR kept", file=sys.stderr)
+        print(f"splice: {len(changed)} pages changed ({len(nums)} re-imaged), OCR kept", file=sys.stderr)
     else:
         if only:
             error("--only needs a previous full build with OCR (build/ocr.pdf for the current frames)")
@@ -177,6 +178,9 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
             from llmfix import proofread
             proofread(hocr, tifs, lang, pages=None, model=llm)
         run([*phase, "render", hocr, ocr, jobs])
+        tmp = work / "ocr.splice.pdf"
+        splice(ocr, clean_tifs(tifs, hocr, work / "tifclean"), tmp)   # despeckle after OCR: OCR words protect footnote numbers
+        os.replace(tmp, ocr)
         state_f.write_text(json.dumps({"ocr": ocr_key, "tess": tess_key}))
     labels = page_labels(pf, hocr, len(tifs))
     set_labels(ocr, lab, labels, b)

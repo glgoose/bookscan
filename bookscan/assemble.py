@@ -6,7 +6,6 @@
 import sys, json, os
 import numpy as np, cv2
 from PIL import Image
-from ._rules import speck_mask
 from concurrent.futures import ProcessPoolExecutor
 
 FIT_PX = 60  # ink this far outside the frame (px, summed over the four sides): the page is shrunk to fit
@@ -65,7 +64,7 @@ def render(args):
         b = list(p["bbox"])
         n, _, st, _ = cv2.connectedComponentsWithStats((g < 110).astype(np.uint8), connectivity=8)
         for x, y, w, h, a in st[1:]:   # big solid blocks (an advert's black header) the text bbox may have left out
-            if a > 20000 and x > 0 and y > 0 and x + w < g.shape[1] and y + h < g.shape[0]:
+            if a > 20000 and w > h and x > 0 and y > 0 and x + w < g.shape[1] and y + h < g.shape[0]:   # a header is wider than tall; a tall dark strip is the scan edge (Rummens)
                 b = [min(b[0], x), min(b[1], y), max(b[2], x + w), max(b[3], y + h)]
         out_px = max(0, x0 - b[0]) + max(0, b[2] - x1) + max(0, y0 - b[1]) + max(0, b[3] - y1)
         if out_px > FIT_PX:
@@ -90,15 +89,10 @@ def render(args):
     # ink = clearly darker than the local paper level (handles faint print and highlighter grey)
     bw = ~(((canvas < 0.64 * bg) & (canvas < 200)) | (canvas < 110))
     if bw_median: bw = cv2.medianBlur(bw.astype(np.uint8)*255,3)>127
-    # remove isolated specks (dust, binding debris): ink clusters (merged within 2*12 px in every direction)
-    # holding fewer than 80 px. pdfdespeckle merges within 2*25 px and 150 px along a line, which keeps dots in the margin beside a
-    # text line (Jungclas p5); on Jungclas (300 dpi) every dot removed was 24 px or more from other ink, glyph parts
-    # (i-dots, umlauts, full stops) sit within 15 px of their letter. Scaled by K
+    # isolated specks larger than a few pixels are removed after OCR (despeckle.py), so that OCR words can protect them
     inv = (~bw).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(inv, connectivity=8)   # plus loose dots < 4 px anywhere
     bw = bw | np.isin(lab, np.nonzero(st[:, cv2.CC_STAT_AREA] < max(2, int(round(4*K))))[0])
-    inv = (~bw).astype(np.uint8)
-    bw = bw | speck_mask(inv, int(80*K*K), max(1, int(round(12*K))), 0)[0]
     # count ink outside ref frame (would be clipped)
     clipped = 0
     if p["bbox"] and not fit:
