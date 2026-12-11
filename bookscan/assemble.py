@@ -90,13 +90,15 @@ def render(args):
     # ink = clearly darker than the local paper level (handles faint print and highlighter grey)
     bw = ~(((canvas < 0.64 * bg) & (canvas < 200)) | (canvas < 110))
     if bw_median: bw = cv2.medianBlur(bw.astype(np.uint8)*255,3)>127
-    # remove isolated specks (dust, binding debris): ink clusters (merged within 25 px, 150 px along the line)
-    # holding fewer than 80 px; same rule as ~/projects/pdf-tools/bin/pdfdespeckle, scaled by K
+    # remove isolated specks (dust, binding debris): ink clusters (merged within 2*12 px, 150 px along the line)
+    # holding fewer than 80 px. pdfdespeckle merges within 2*25 px, which keeps dots up to 50 px from a rule or a
+    # text line; on Jungclas (300 dpi) every dot removed at 12 was 26 px or more from other ink, glyph parts
+    # (i-dots, umlauts, full stops) sit within 15 px of their letter. Scaled by K
     inv = (~bw).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(inv, connectivity=8)   # plus loose dots < 4 px anywhere
     bw = bw | np.isin(lab, np.nonzero(st[:, cv2.CC_STAT_AREA] < max(2, int(round(4*K))))[0])
     inv = (~bw).astype(np.uint8)
-    bw = bw | speck_mask(inv, int(80*K*K), max(1, int(round(25*K))), int(round(150*K)))[0]
+    bw = bw | speck_mask(inv, int(80*K*K), max(1, int(round(12*K))), int(round(150*K)))[0]
     # count ink outside ref frame (would be clipped)
     clipped = 0
     if p["bbox"] and not fit:
