@@ -113,8 +113,16 @@ def render(args):
         b = p["bbox"]; clipped = max(0, x0 - b[0]) + max(0, b[2] - x1) + max(0, y0 - b[1]) + max(0, b[3] - y1)
     im = Image.fromarray(bw.astype(np.uint8) * 255).convert("1")
     im.save(out, compression="group4", dpi=(dpi, dpi))
-    cols = np.nonzero((~bw).any(axis=0))[0]
-    return out, clipped, (int(cols[0]), int(cols[-1]) + 1) if len(cols) else None
+    ink = ~bw
+    cols = np.nonzero(ink.any(axis=0))[0]
+    # text block: no header line or folio (top 10%), no long rules; this is what centring aligns, not the rules
+    H = ink.shape[0]; t = ink.copy(); t[:int(.1 * H)] = False; t[int(.93 * H):] = False
+    k, lab, st, _ = cv2.connectedComponentsWithStats(t.astype(np.uint8), connectivity=8)
+    t &= ~np.isin(lab, [i for i in range(1, k) if st[i, 2] >= 150 * K and st[i, 2] >= 25 * st[i, 3]])
+    tc = np.nonzero(t.sum(axis=0) >= 2)[0]
+    if not len(cols): return out, clipped, None
+    full = (int(cols[0]), int(cols[-1]) + 1)
+    return out, clipped, full + ((int(tc[0]), int(tc[-1]) + 1) if len(tc) > 20 else full)
 
 BODY_SHIFT = [0]
 BODY_FRAC = 0.97   # ink at least this fraction of the body width: a body page, shifted with the body block
@@ -127,7 +135,8 @@ def centre_shifts(pages, cw, align):
     """Horizontal shift per TIFF so the median body block sits centred on the canvas. Narrow pages that are flush
     with a body edge stay flush with it after the shift, near-full pages and other narrow pages centre their own ink.
     `align` maps a 1-based page number to "left", "right", "centre" or "body" and overrides the rule."""
-    ext = {o: e for o, e in pages if e}
+    full = {o: e[:2] for o, e in pages if e}
+    ext = {o: e[2:] for o, e in pages if e}   # the text block (render): what is centred or aligned
     w0 = float(np.median([r - l for l, r in ext.values()]))
     body = [e for e in ext.values() if e[1] - e[0] >= 0.9 * w0]
     mw = float(np.median([r - l for l, r in body])); bl = float(np.median([l for l, _ in body]))
@@ -148,7 +157,7 @@ def centre_shifts(pages, cw, align):
         if how != "body": odd.append(f"{n}:{how}")
         out[o] = {"body": s0, "centre": int(round(cw / 2 - (l + r) / 2)),
                   "right": int(round(bl + mw + s0 - r)), "left": int(round(bl + s0 - l))}[how]
-        out[o] = max(-l, min(cw - r, out[o]))
+        fl, fr = full[o]; out[o] = max(-fl, min(cw - fr, out[o]))   # but never push a rule off the canvas
     print(f"non-body pages: {', '.join(odd)}", file=sys.stderr)
     return out
 
