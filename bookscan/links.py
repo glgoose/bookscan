@@ -137,6 +137,15 @@ def covers(title, text):
     return sum(b.size for b in m.get_matching_blocks()) / max(1, len(t))
 
 
+def covers_tail(title, text):
+    """A contents entry printed on two lines: the number sits on the second one, which holds only the tail of the
+    title. Same share as `covers`, for the last words of the title as many as the line has (8+ letters, or a short
+    line would match any title)."""
+    n = len([w for w in text.split() if re.search(r"\w", w)])   # a stray ")" is not a word
+    tail = " ".join(title.split()[-n:]) if n else ""
+    return covers(tail, text) if len(squash(tail)) >= 8 else 0
+
+
 def toc_lines(fz, entries, labels):
     """Printed contents pages: [(page, rect, dest)] for each line that ends in the printed page number of an
     outline entry and names it, plus the numbered lines that match none (the build stops on those). A page counts
@@ -152,7 +161,8 @@ def toc_lines(fz, entries, labels):
             if not n or len(ws) < 2: continue
             text = " ".join(w[4] for w in ws[:-1])
             numbered.append(text)
-            best = max(((covers(t, text), d) for t, d in by_label.get(n[0], [])), default=(0, None), key=lambda x: x[0])
+            best = max(((max(covers(t, text), covers_tail(t, text)), d) for t, d in by_label.get(n[0], [])),
+                       default=(0, None), key=lambda x: x[0])
             if best[0] >= 0.8: found.append((p, rect, best[1], text))
         if len(found) >= 3:
             # a line whose page number the OCR dropped: matched on its title alone, only
