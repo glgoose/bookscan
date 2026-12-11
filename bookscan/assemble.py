@@ -6,6 +6,7 @@
 import sys, json, os
 import numpy as np, cv2
 from PIL import Image
+from ._rules import speck_mask
 from concurrent.futures import ProcessPoolExecutor
 
 FIT_PX = 60  # ink this far outside the frame (px, summed over the four sides): the page is shrunk to fit
@@ -119,6 +120,8 @@ def render(args):
     H = ink.shape[0]; t = ink.copy(); t[:int(.1 * H)] = False; t[int(.93 * H):] = False
     k, lab, st, _ = cv2.connectedComponentsWithStats(t.astype(np.uint8), connectivity=8)
     t &= ~np.isin(lab, [i for i in range(1, k) if st[i, 2] >= 150 * K and st[i, 2] >= 25 * st[i, 3]])
+    sm, _ = speck_mask(t.astype(np.uint8), int(80 * K * K), max(1, int(round(12 * K))), 0)   # specks go after OCR: measure without them
+    t &= ~(sm > 0)
     tc = np.nonzero(t.sum(axis=0) >= 2)[0]
     if not len(cols): return out, clipped, None
     full = (int(cols[0]), int(cols[-1]) + 1)
