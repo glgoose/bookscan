@@ -210,6 +210,10 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     flagged, _ = acceptance(str(final), str(work))
     if flagged:
         print(f"WARNING: pen residue on pages {flagged}", file=sys.stderr)
+    from .images import report
+    with pikepdf.open(final) as pf_:
+        n_pages = len(pf_.pages)
+    report(str(final), {1, n_pages} if "cover" in r else ())
     print(final)
     if zotero:
         run((["zotero-replace-pdf"] + (["--dry-run"] if dry_run else []) + [zotero, final]))
@@ -234,6 +238,9 @@ def main():
     if a.cmd == "check":
         from .check import acceptance
         acceptance(a.pdf, a.report_dir or str(Path(a.pdf).resolve().parent), short=a.short)
+        from .images import report
+        with pikepdf.open(a.pdf) as d_:
+            report(a.pdf, {1, len(d_.pages)})   # a cover may be in colour
         return
     if a.cmd == "build":
         build(a.book_dir, {int(x) for x in a.only.split(",")} if a.only else None, a.resplit, a.reframe, a.zotero, a.dry_run)
