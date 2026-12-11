@@ -128,6 +128,8 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
               pages=sc.get("layout", "spreads") == "pages", first_side=sc.get("first_side", 1))
     else:
         print("split: reusing build/out (raw scans unchanged, --resplit to redo)", file=sys.stderr)
+    from .patch import apply_patches
+    apply_patches(r.get("patch", []), str(book_dir), str(out), str(frames))
     if reframe or not frames.exists():
         shutil.rmtree(tif, ignore_errors=True)
     rendered, locked = assemble(str(out), str(tif), drop=sc.get("drop", []), scale=pf.get("scale", 1.0),
