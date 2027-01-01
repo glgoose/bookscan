@@ -12,6 +12,8 @@ Two sources, chosen in the recipe [pdf]:
     printed pages missing from the scan; it is reported with the PDF pages it falls between, not placed: which
     unread pages in that span follow the gap is not known (a blank before an opener, a part title's back), so
     they keep counting on. A page that no run reaches, or whose extended number would reach the next read, keeps its PDF page number in brackets, "[3]".
+Where that guess is wrong, recipe [pdf] folios = { "48" = 53 } states the printed number of a PDF page; it counts
+as a read without needing a neighbour.
 Roman numbering is only looked for before the first decimal run (front matter)."""
 import re, sys
 from pathlib import Path
@@ -82,11 +84,14 @@ def text(lab):
     return str(v) if style == "D" else to_roman(v) if style == "r" else v
 
 
-def from_folios(hocr_dir, n):
+def from_folios(hocr_dir, n, known=None):
     rs = reads(hocr_dir, n)
     if not confirmed(rs):
         raise SystemExit('labels = "folio": no page numbers read in the page bands; set label_start = N instead')
     dec = confirmed([r for r in rs if r[1] == "D"])
+    if known:
+        forced = {int(p) - 1: v for p, v in known.items()}
+        dec = sorted([r for r in dec if r[0] not in forced] + [(i, "D", v) for i, v in forced.items()])
     first = dec[0][0] - (dec[0][2] - 1) if dec else n   # PDF page of printed 1
     rom = confirmed([r for r in rs if r[1] == "r" and r[0] < max(first, 0)])
     labels = [None] * n
@@ -119,7 +124,7 @@ def runs_of(labels):
 
 def page_labels(pf, hocr_dir, n):
     """The printed label of every PDF page, from the recipe [pdf] table."""
-    if pf.get("labels") == "folio": return from_folios(hocr_dir, n)
+    if pf.get("labels") == "folio": return from_folios(hocr_dir, n, pf.get("folios"))
     if "label_start" not in pf: raise SystemExit('recipe [pdf]: set label_start = N or labels = "folio"')
     return [str(pf["label_start"] + p) for p in range(n)]
 
