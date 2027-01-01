@@ -213,7 +213,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
             os.replace(lab, toc)
     from .links import add_links
     linked = work / "linked.pdf"
-    add_links(toc, linked, work / "hocr" / "notes.tsv", r.get("url", []), labels, toc_auto)
+    add_links(toc, linked, work / "hocr" / "notes.tsv", r.get("url", []), labels, toc_auto, pf.get("contents"))
     toc.unlink()
     from .tags import add_tags
     if "cover" in r:   # colour cover pages (cover.py), added last so links, tags and outline are already in place

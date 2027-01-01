@@ -142,7 +142,9 @@ def compose(job):
     keep = np.zeros(k, bool); keep[lab[cv2.dilate(clean.astype(np.uint8), r) > 0]] = True; keep[0] = False
     page = keep[lab]
     cv2.imwrite(f"{tmp}/{n}.pbm", np.where(page, 0, 255).astype(np.uint8))
-    return int((clean & (cv2.dilate(page.astype(np.uint8), np.ones((2 * K + 1,) * 2, np.uint8)) == 0)).sum())
+    lost = clean & (cv2.dilate(page.astype(np.uint8), np.ones((2 * K + 1,) * 2, np.uint8)) == 0)
+    st = cv2.connectedComponentsWithStats(lost.astype(np.uint8), connectivity=8)[2][1:, 4]
+    return int(st[st > 30 * K * K].sum())   # pieces the size of a dot or an accent; thinner edges always differ a little
 
 
 def differs(job):
@@ -186,7 +188,7 @@ def encode(tifs, greydir, K, lang, out):
         size = sum(os.path.getsize(f) for f in (*coded, f"{tmp}/s.sym"))
         say(f"{len(lab)} letters, {n} shapes, {alone} kept their own shape; {size / 1024:.0f} KB, {size / 1024 / len(tifs):.1f} KB a page; "
             f"coding changed {sum(df)} px")
-        for what, v, most in (("coding changed", df, 50), ("averaging lost", lost, 200 * K * K)):
+        for what, v, most in (("coding changed", df, 50), ("averaging lost", lost, 0)):
             if bad := {Path(t).stem: x for t, x in zip(tifs, v) if x > most}: print(f"WARNING: glyphs: {what} ink (px) on pages {bad}", file=sys.stderr)
         for c, t in zip(coded, tifs): shutil.copy(c, out / (Path(t).stem + ".jb2"))
         shutil.copy(f"{tmp}/s.sym", out / "globals.jb2")

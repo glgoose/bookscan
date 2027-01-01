@@ -13,7 +13,7 @@
     catch the text beside the URL).
   - contents links: each line of a printed contents page links to the outline entry it names (same /Dest as the
     outline, from toc.tsv), matched by its printed page number and title. The build stops on a numbered line there
-    that names no entry, unless the outline is the automatic one from type size (headings.py), which has chapters
+    that names no entry (recipe [pdf] contents = { "line" = 63 } states its page, 0 = not in the scan), unless the outline is the automatic one from type size (headings.py), which has chapters
     only.
   - reader settings: open with the outline shown, the title (not the file name) in the window bar, and the build
     (bookscan commit, ocrfix VERSION) in xmp:CreatorTool.
@@ -146,37 +146,44 @@ def covers_tail(title, text):
     return covers(tail, text) if len(squash(tail)) >= 8 else 0
 
 
-def toc_lines(fz, entries, labels):
+def toc_lines(fz, entries, labels, stated=None):
     """Printed contents pages: [(page, rect, dest)] for each line that ends in the printed page number of an
     outline entry and names it, plus the numbered lines that match none (the build stops on those). A page counts
-    as a contents page when at least 3 of its lines match; there a line without a number is matched on its title."""
+    as a contents page when at least 3 of its lines match; there a line without a number is matched on its title.
+    stated (recipe [pdf] contents): {line text as reported: printed page of its entry, or 0 when that page is not in
+    the scan}, for lines the OCR garbled or that lead outside the scan."""
+    stated = stated or {}
     by_label = {}
     for title, p, d in entries: by_label.setdefault(labels[p], []).append((title, d))
     hits, missed = [], []
     for p in range(len(fz)):
-        found, numbered, bare = [], [], []
+        found, numbered, bare, lost = [], [], [], []
         for rect, ws in text_lines(fz[p].get_text("words", sort=False)):
             n = re.fullmatch(r"\d{1,4}", ws[-1][4]) or (roman_value(ws[-1][4]) and re.fullmatch(r"[ivxlc]+", ws[-1][4]))
             if not n: bare.append((rect, " ".join(w[4] for w in ws)))
             if not n or len(ws) < 2: continue
             text = " ".join(w[4] for w in ws[:-1])
-            numbered.append(text)
+            numbered.append(text); lost.append((rect, text))
             best = max(((max(covers(t, text), covers_tail(t, text)), d) for t, d in by_label.get(n[0], [])),
                        default=(0, None), key=lambda x: x[0])
+            if stated.get(text) and (to := by_label.get(str(stated[text]))): best = (1, to[0][1])
             if best[0] >= 0.8: found.append((p, rect, best[1], text))
         if len(found) >= 3:
             # a line whose page number the OCR dropped: matched on its title alone, only
             # against entries no numbered line took, and only when it names nearly all of a title of 8+ letters
             used = {id(f[2]) for f in found}
             free = [(t, d) for t, _, d in entries if id(d) not in used and len(squash(t)) >= 8]
-            for rect, text in bare:
+            # also a line whose number was read wrong (a small scan): the title must then carry it
+            taken = {f[3] for f in found}
+            for rect, text in bare + [(rc, t) for rc, t in lost if t not in taken]:
                 best = max(((covers(t, text), t, d) for t, d in free), default=(0, "", None), key=lambda x: x[0])
                 if best[0] >= 0.9:
                     found.append((p, rect, best[2], text))
                     free = [x for x in free if x[1] is not best[2]]
             hits += found
             done = {f[3] for f in found}
-            missed += [f"page {labels[p]}: contents line {t!r} has no outline entry" for t in numbered if t not in done]
+            missed += [f"page {labels[p]}: contents line {t!r} has no outline entry" for t in numbered
+                       if t not in done and stated.get(t) != 0]
     return hits, missed
 
 
@@ -208,7 +215,7 @@ def index_words(fz, labels):
     return hits, missing
 
 
-def add_links(src, dst, notes_tsv, urls, labels, toc_auto=False):
+def add_links(src, dst, notes_tsv, urls, labels, toc_auto=False, contents=None):
     """Write `src` with the links and settings to `dst`; returns counts. Stops the build on an unmatched recipe URL."""
     t0 = time.time()
     fz = pymupdf.open(src)
@@ -293,7 +300,7 @@ def add_links(src, dst, notes_tsv, urls, labels, toc_auto=False):
               " printed URL):\n  " + "\n  ".join(unchecked), file=sys.stderr)
     # printed contents pages -> the outline's own targets
     entries = outline(pdf)
-    hits, missed = toc_lines(fz, entries, labels)
+    hits, missed = toc_lines(fz, entries, labels, contents)
     titles = {id(d): t for t, _, d in entries}   # same list as toc_lines got, so the ids match
     for p, r, d, text in hits:
         annot(p, [r[0] - PAD, r[1] - PAD, r[2] + PAD, r[3] + PAD], dict(Dest=d), say[2].format(titles.get(id(d), text)))

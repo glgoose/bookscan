@@ -51,15 +51,22 @@ def build_refs(pages):
 
 def edge_streaks(ink, K):
     """Mask of thin tall ink in the outer 200 px band (also dashed pieces) or long thick shadow lines there: the
-    edge of a photocopied page, never a letter or rule (those lie inside the frame)."""
+    edge of a photocopied page. A piece no taller than a bracket stays when it stands beside a letter and no other
+    piece lies above or below it: that is a "]" or "|" that ends a printed line, not a piece of a dashed edge."""
     H, W = ink.shape
     k, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
-    band = 200 * K; bad = []
-    for i in range(1, k):
-        x, y, w, h = st[i, :4]
-        if not (x + w < band or x > W - band) or h < 5 * w: continue
-        if (w <= 14 * K and h >= 40 * K) or (w <= 40 * K and h >= 0.25 * H): bad.append(i)
-    return np.isin(lab, bad)
+    X, Y, w, h = st[:, :4].T
+    band = 200 * K
+    bad = ((X + w < band) | (X > W - band)) & (h >= 5 * w) & (((w <= 14 * K) & (h >= 40 * K)) | ((w <= 40 * K) & (h >= 0.25 * H)))
+    bad[0] = False
+    letter = ~bad & (h >= 15 * K) & (h < 90 * K) & (w >= 8 * K) & (w < 300 * K); letter[0] = False
+    drop = bad.copy()
+    for i in np.nonzero(bad & (h < 70 * K))[0]:
+        gap = np.maximum(X - (X[i] + w[i]), X[i] - (X + w))   # px between the two, sideways
+        beside = letter & (gap < 120 * K) & (Y < Y[i] + h[i]) & (Y + h > Y[i])
+        line = bad & (abs(X + w / 2 - X[i] - w[i] / 2) < 12 * K) & (Y < Y[i] + h[i] + 400 * K) & (Y + h > Y[i] - 400 * K)
+        drop[i] = not beside.any() or line.sum() > 1
+    return drop[lab]
 
 
 def threshold(canvas, K, bw_median):

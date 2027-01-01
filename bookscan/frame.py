@@ -58,11 +58,17 @@ def frame(outdir):
         keep = core >= np.minimum(.12 * st[:, 4], 12)
         cx, cy = st[:, 0] + st[:, 2] / 2, st[:, 1] + st[:, 3] / 2
         keep &= (cx > x0 - PAD) & (cx < x1 + PAD) | ((cx > x0 - HANG) & (cx <= x0) & (np.maximum(st[:, 2], st[:, 3]) <= 24) & (st[:, 4] > 100))
+        # a bracket or hyphen that ends a printed line just past the column edge belongs to the line
+        ends = np.zeros(n, bool)
+        for a, t, b, u in R:
+            if a < x1 - 30: ends |= (st[:, 0] >= a) & (st[:, 0] + st[:, 2] <= b + 2) & (cy > t) & (cy < u)
+        keep |= ends & (core > 12) & (cx >= x1 + PAD) & (st[:, 0] + st[:, 2] < x1 + 40) & (st[:, 3] < 60)
         keep &= (cy > top - 12) & (cy < bottom + 12); keep[0] = True
         cut = ~keep & (core > 60) & (st[:, 3] >= 14) & (st[:, 3] < 60) & (cy > top) & (cy < bottom) & (cx > x0 - HANG) & (cx < x1 + 40)
-        if cut.sum() > 2: print(f"WARNING: frame: {f.name}: {cut.sum()} dark letter-sized marks removed beside the column", file=sys.stderr)
+        if cut.any(): print(f"WARNING: frame: {f.name}: {cut.sum()} dark letter-sized marks removed beside the column, at (x, y) "
+                            f"{[(int(a), int(b)) for a, b in zip(cx[cut], cy[cut])][:8]}", file=sys.stderr)
         g[~keep[lab]] = 255
-        g[:, :max(x0 - HANG, 0)] = 255; g[:, x1 + 30:] = 255; g[:max(top - 14, 0)] = 255; g[bottom + 14:] = 255
+        g[:, :max(x0 - HANG, 0)] = 255; g[:, x1 + 40:] = 255; g[:max(top - 14, 0)] = 255; g[bottom + 14:] = 255
         cv2.imwrite(str(f), g)
         p["bbox"] = [int(v) for v in (x0, bottom - H, x1, bottom)]
     print(f"frame: column {W} x {H} px on {len(boxes)} pages", file=sys.stderr)
