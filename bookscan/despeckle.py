@@ -43,6 +43,11 @@ def clean_one(job):
         k, lab, st, _ = cv2.connectedComponentsWithStats(rem.astype(np.uint8), connectivity=8)
         for i in range(1, k):
             x, y, w, h = st[i, :4]
+            dash = w >= 2.5 * h and 12 * K <= w <= 70 * K   # a dash between words: tesseract often leaves it out of its words
+            near = 40 * K
+            if dash and any(x < x1 + near and x + w > x0 - near and y0 + .2 * (y1 - y0) < y + h / 2 < y1 - .1 * (y1 - y0)
+                            for x0, y0, x1, y1 in boxes):
+                rem[lab == i] = False; kept += 1; continue
             if any(x < x1 and x + w > x0 and y < y1 and y + h > y0 for x0, y0, x1, y1 in boxes):
                 rem[lab == i] = False; kept += 1
     n = int(rem.sum())
