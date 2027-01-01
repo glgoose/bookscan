@@ -129,11 +129,22 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
               pages=sc.get("layout", "spreads") == "pages", first_side=sc.get("first_side", 1))
     else:
         print("split: reusing build/out (raw scans unchanged, --resplit to redo)", file=sys.stderr)
+    if sc.get("frame"):
+        if sc["frame"] != "column":
+            error('[scan] frame can only be "column"')
+        from .frame import frame
+        frame(out)
     from .patch import apply_patches
     apply_patches(r.get("patch", []), str(book_dir), str(out), str(frames))
     if reframe or not frames.exists():
         shutil.rmtree(tif, ignore_errors=True)
-    rendered, locked = assemble(str(out), str(tif), drop=sc.get("drop", []), scale=pf.get("scale", 1.0),
+    # [pdf] render = "smooth" (low-resolution scans) with dpi, optionally glyphs = true; else the plain threshold with scale
+    smooth, glyphs = pf.get("render") == "smooth", pf.get("glyphs", False)
+    if pf.get("render", "smooth") != "smooth" or (glyphs or "dpi" in pf) and not smooth:
+        error('[pdf] render can only be "smooth"; dpi and glyphs need it')
+    K = pf.get("dpi", 600) / 300 if smooth else pf.get("scale", 1.0)
+    grey = str(work / "grey") if smooth else None
+    rendered, locked = assemble(str(out), str(tif), drop=sc.get("drop", []), scale=K, greydir=grey,
                                 bw_median=pf.get("bw_median", True), centre=pf.get("centre", True),
                                 align=pf.get("align", {}), only=only, frames_path=str(frames), reframe=reframe)
     tifs = sorted(str(p) for p in tif.glob("*.tif"))
@@ -144,13 +155,18 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     # cached per strip so a rebuild only pays for strips that changed). model = "sonnet" by default.
     oc = r.get("ocr", {})
     llm = oc.get("model", LLMFIX_MODEL) if oc.get("llmfix") else None
-    ocr_key = digest(tess_key, "ocrfix", OCRFIX, *(("llmfix", LLMFIX, LLMFIX_APPLY, llm) if llm else ()))
+    # [ocr] notes = "footnotes", "endnotes" or "none": what the book has; without it ocrfix guesses (wrong on an excerpt)
+    notes = oc.get("notes")
+    if notes not in (None, "footnotes", "endnotes", "none"):
+        error('[ocr] notes can only be "footnotes", "endnotes" or "none"')
+    ocr_key = digest(tess_key, "ocrfix", OCRFIX, *(("notes", notes) if notes else ()),
+                     *(("llmfix", LLMFIX, LLMFIX_APPLY, llm) if llm else ()))
     state = json.loads(state_f.read_text()) if state_f.exists() else {}
     hocr, hocr_raw = work / "hocr", work / "hocr-raw"   # hocr-raw: tesseract's output before ocrfix
     if locked and ocr.exists() and state.get("ocr") == ocr_key:
         nums = {int(Path(t).stem) for t in rendered}
         tmp = work / "ocr.splice.pdf"
-        changed = splice(ocr, clean_tifs(tifs, hocr, work / "tifclean"), tmp)
+        changed = splice(ocr, cleaned := clean_tifs(tifs, hocr, work / "tifclean"), tmp)
         os.replace(tmp, ocr)
         print(f"splice: {len(changed)} pages changed ({len(nums)} re-imaged), OCR kept", file=sys.stderr)
     else:
@@ -173,13 +189,13 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
             for f in hocr.glob("*_ocr_hocr.hocr"): shutil.copy2(f, hocr_raw / f.name)
             raw.unlink()
         from ocrfix import correct
-        correct(hocr, tifs, lang, jobs)
+        correct(hocr, tifs, lang, jobs, notes)
         if llm:
             from llmfix import proofread
             proofread(hocr, tifs, lang, pages=None, model=llm)
         run([*phase, "render", hocr, ocr, jobs])
         tmp = work / "ocr.splice.pdf"
-        splice(ocr, clean_tifs(tifs, hocr, work / "tifclean"), tmp)   # despeckle after OCR: OCR words protect footnote numbers
+        splice(ocr, cleaned := clean_tifs(tifs, hocr, work / "tifclean"), tmp)   # despeckle after OCR: OCR words protect footnote numbers
         os.replace(tmp, ocr)
         state_f.write_text(json.dumps({"ocr": ocr_key, "tess": tess_key}))
     labels = page_labels(pf, hocr, len(tifs))
@@ -209,6 +225,11 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     else:
         add_tags(linked, final, work / "hocr")
     linked.unlink()
+    if glyphs:
+        from .glyphs import embed, encode
+        lang = b.get("lang", "nld")
+        os.environ["TESSDATA_PREFIX"] = str(best_tessdata(lang))
+        embed(final, cleaned, encode(cleaned, grey, K, lang, work / "glyphs"))
     pdfa(final)
     from .check import acceptance
     flagged, _ = acceptance(str(final), str(work))
@@ -238,7 +259,13 @@ def main():
     bp.add_argument("--zotero", metavar="ATT_KEY", help="replace this Zotero PDF attachment by the result (annotations kept)")
     bp.add_argument("--dry-run", action="store_true", help="with --zotero: only show what zotero-replace-pdf would do")
     bp.add_argument("--only", help="comma list of spread indexes to re-split and re-image (needs a previous build)")
+    dp = sub.add_parser("dpi", help="measure on sample pages which dpi is worth its size (render = \"smooth\")")
+    dp.add_argument("book_dir")
     a = ap.parse_args()
+    if a.cmd == "dpi":
+        from .dpi import sweep
+        sweep(a.book_dir)
+        return
     if a.cmd == "check":
         from .check import acceptance
         acceptance(a.pdf, a.report_dir or str(Path(a.pdf).resolve().parent), short=a.short)

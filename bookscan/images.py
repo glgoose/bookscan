@@ -14,6 +14,7 @@ import pikepdf
 JPEG_MAX_BPP = 0.5
 REPACK_MIN = 0.05
 MAX_PPI = 410
+MAX_PPI_BILEVEL = 610   # render "smooth" draws a low-resolution scan at 600 (bookscan dpi)
 BILEVEL = ("JBIG2Decode", "CCITTFaxDecode")
 
 
@@ -63,7 +64,7 @@ def audit(path, colour_pages=()):
                     warns.append(f"page {n}: {bpc}-bit {filt or 'raw'} image ({size // 1024} KB), JPEG would be smaller")
                 if bpc > 1 and n not in colour_pages and "Gray" not in cs and bpc == 8:
                     warns.append(f"page {n}: colour image on a bilevel page")
-                if ppi > MAX_PPI:
+                if ppi > (MAX_PPI_BILEVEL if filt in BILEVEL else MAX_PPI):
                     warns.append(f"page {n}: {ppi:.0f} ppi")
     parts = [f"{k} {v[0]} ({v[1] / 1048576:.2f} MB)" for k, v in sorted(tally.items())]
     return "images: " + ", ".join(parts), warns

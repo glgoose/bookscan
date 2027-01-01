@@ -7,6 +7,7 @@ import sys, json, os
 import numpy as np, cv2
 from PIL import Image
 from ._rules import speck_mask
+from . import smooth
 from concurrent.futures import ProcessPoolExecutor
 
 FIT_PX = 60  # ink this far outside the frame (px, summed over the four sides): the page is shrunk to fit
@@ -61,8 +62,17 @@ def edge_streaks(ink, K):
     return np.isin(lab, bad)
 
 
+def threshold(canvas, K, bw_median):
+    dk=int(round(31*K))|1; sg=8*K
+    bg = cv2.GaussianBlur(cv2.dilate(canvas, np.ones((dk, dk), np.uint8)).astype(np.float32), (0, 0), sg)
+    # ink = clearly darker than the local paper level (handles faint print and highlighter grey)
+    bw = ~(((canvas < 0.64 * bg) & (canvas < 200)) | (canvas < 110))
+    if bw_median: bw = cv2.medianBlur(bw.astype(np.uint8)*255,3)>127
+    return bw
+
+
 def render(args):
-    p, ref, cw, ch, out, K, bw_median = args
+    p, ref, cw, ch, out, K, bw_median, greydir = args
     g = cv2.imread(p["file"], 0)
     x0, y0, x1, y1 = ref
     canvas = np.full((ch, cw), 255, np.uint8)
@@ -96,13 +106,14 @@ def render(args):
         h, w = crop.shape
         canvas[dy0:dy0+h, dx0:dx0+w] = crop[:ch-dy0, :cw-dx0]
     dpi=300
-    if K != 1:
-        canvas = cv2.resize(canvas, None, fx=K, fy=K, interpolation=cv2.INTER_AREA); dpi=int(300*K)
-    dk=int(round(31*K))|1; sg=8*K
-    bg = cv2.GaussianBlur(cv2.dilate(canvas, np.ones((dk, dk), np.uint8)).astype(np.float32), (0, 0), sg)
-    # ink = clearly darker than the local paper level (handles faint print and highlighter grey)
-    bw = ~(((canvas < 0.64 * bg) & (canvas < 200)) | (canvas < 110))
-    if bw_median: bw = cv2.medianBlur(bw.astype(np.uint8)*255,3)>127
+    if greydir:   # render = "smooth": threshold after enlarging (smooth.py); the grey is kept for glyphs.py
+        canvas = smooth.grey(canvas); dpi = int(300 * K)
+        cv2.imwrite(f"{greydir}/{os.path.basename(out)[:-4]}.png", canvas)
+        bw = ~smooth.bilevel(canvas, K)
+    else:
+        if K != 1:
+            canvas = cv2.resize(canvas, None, fx=K, fy=K, interpolation=cv2.INTER_AREA); dpi=int(300*K)
+        bw = threshold(canvas, K, bw_median)
     # isolated specks larger than a few pixels are removed after OCR (despeckle.py), so that OCR words can protect them
     inv = (~bw).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(inv, connectivity=8)   # plus loose dots < 4 px anywhere
@@ -166,13 +177,18 @@ def centre_shifts(pages, cw, align):
 
 
 def apply_shift(args):
-    path, dx, ext = args
+    path, dx, grey = args
     im = Image.open(path); dpi = im.info.get("dpi", (300, 300))
     a = np.array(im.convert("L")) > 127
     out = np.ones_like(a)
     if dx >= 0: out[:, dx:] = a[:, :a.shape[1] - dx]
     else: out[:, :dx] = a[:, -dx:]
     Image.fromarray(out.astype(np.uint8) * 255).convert("1").save(path, compression="group4", dpi=dpi)
+    if grey:   # grey, d: the 300 dpi page moves along (dx is a multiple of K)
+        g = cv2.imread(grey[0], 0); d = grey[1]; h = np.full_like(g, 255)
+        if d >= 0: h[:, d:] = g[:, :g.shape[1] - d]
+        else: h[:, :d] = g[:, -d:]
+        cv2.imwrite(grey[0], h)
     return None
 
 
@@ -181,7 +197,7 @@ def key(p):
 
 
 def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre=True, align=None,
-             frames_path=None, reframe=False):
+             frames_path=None, reframe=False, greydir=None):
     """Uniform 1-bit G4 TIFFs in reading order. The frames (canvas size, source window per page, horizontal shift)
     are computed on the first run and written to `frames_path`; later runs reuse them unless `reframe`, so a
     re-imaged page keeps the exact geometry of the OCR'd PDF. Returns (list of rendered TIFF paths, locked)."""
@@ -190,7 +206,7 @@ def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre
         p["file"] = os.path.join(outdir, os.path.basename(p["file"]))
     drop = set(drop)
     pages = [p for p in pages if key(p) not in drop]
-    settings = {"drop": sorted(drop), "scale": scale, "centre": centre, "align": align or {}}
+    settings = {"drop": sorted(drop), "scale": scale, "centre": centre, "align": align or {}, **({"render": "smooth"} if greydir else {})}
     locked = bool(frames_path and os.path.exists(frames_path) and not reframe)
     if locked:
         F = json.load(open(frames_path))
@@ -215,10 +231,11 @@ def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre
             r = refs[(p["spread"], p["side"])]
             frame[key(p)] = [int(r[0]), int(r[1]), int(r[0] + rw), int(r[1] + rh)]
     os.makedirs(tifdir, exist_ok=True)
+    if greydir: os.makedirs(greydir, exist_ok=True)
     jobs = []
     for i, p in enumerate(pages, 1):
         if only and p["spread"] not in only: continue
-        jobs.append((p, frame[key(p)], cw, ch, f"{tifdir}/{i:03d}.tif", scale, bw_median))
+        jobs.append((p, frame[key(p)], cw, ch, f"{tifdir}/{i:03d}.tif", scale, bw_median, greydir))
     res = []
     with ProcessPoolExecutor() as ex:
         for k, r in enumerate(ex.map(render, jobs, chunksize=4), 1):
@@ -228,12 +245,14 @@ def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre
     if locked:
         shifts = {o: shifts_by_key[tif_key[o]] for o, _, _ in res}
     elif centre:
-        shifts = centre_shifts([(o, ext) for o, _, ext in res], cw, align or {})
+        shifts = centre_shifts([(o, ext) for o, _, ext in res], int(cw * scale), align or {})
+        if greydir: shifts = {o: int(scale * round(v / scale)) for o, v in shifts.items()}
         print("shifts (px): " + ", ".join(f"{int(os.path.basename(o)[:3])}:{v:+d}" for o, v in shifts.items() if v != BODY_SHIFT[0]) + f"; body {BODY_SHIFT[0]:+d}", file=sys.stderr)
     else:
         shifts = {o: 0 for o, _, _ in res}
     with ProcessPoolExecutor() as ex:
-        list(ex.map(apply_shift, [(o, shifts[o], ext) for o, _, ext in res if shifts[o]], chunksize=4))
+        list(ex.map(apply_shift, [(o, shifts[o], greydir and (f"{greydir}/{os.path.basename(o)[:-4]}.png", round(shifts[o] / scale)))
+                                  for o, _, _ in res if shifts[o]], chunksize=4))
     if not locked and frames_path:
         by_key = {tif_key[o]: v for o, v in shifts.items()}
         F = {"canvas": [cw, ch], "settings": settings,
