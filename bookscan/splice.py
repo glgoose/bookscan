@@ -1,11 +1,13 @@
 """Splice re-imaged pages into an existing OCR'd PDF: the text layer, page geometry, labels and outline stay, only
 page images whose bitmap changed are replaced (lossless JBIG2 generic region, as pdfdespeckle). Valid only while the
 frames are locked, so every TIFF has the canvas size of the image it replaces."""
-import os, subprocess, sys, tempfile
+import json, os, subprocess, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
 
 import cv2, numpy as np, pikepdf
 from PIL import Image
+
+from .pagecache import sha
 
 
 def page_image(page):
@@ -47,7 +49,7 @@ def splice(pdf_path, tifs, out_path, pages=None):
     with tempfile.TemporaryDirectory() as tmp, ProcessPoolExecutor() as ex:
         objs, jobs = [], []
         for n, (page, tif) in enumerate(zip(pdf.pages, tifs), 1):
-            if pages and n not in pages:
+            if pages is not None and n not in pages:
                 continue
             im = page_image(page)
             jobs.append((len(objs), im.read_raw_bytes(), tif, int(im.Width), int(im.Height), tmp))
@@ -64,3 +66,20 @@ def splice(pdf_path, tifs, out_path, pages=None):
         print(f"  splice p{n}: {diff} px changed", file=sys.stderr)
     pdf.save(out_path, object_stream_mode=pikepdf.ObjectStreamMode.generate)
     return [n for n, _ in changed]
+
+
+def resplice(pdf_path, tifs, state):
+    """splice() in place, decoding only the pages whose TIFF changed since the last time (`state`, a JSON file, holds
+    the hash of the PDF and of each TIFF). Returns the list of replaced page numbers."""
+    now = [sha(t) for t in tifs]
+    try: old = json.loads(state.read_text())
+    except (OSError, ValueError): old = {}
+    pages = None
+    if old.get("pdf") == sha(pdf_path) and len(old["tifs"]) == len(now):
+        pages = {n for n, (a, b) in enumerate(zip(now, old["tifs"]), 1) if a != b}
+        if not pages: return []
+    tmp = f"{pdf_path}.part"
+    changed = splice(pdf_path, tifs, tmp, pages)
+    os.replace(tmp, pdf_path)
+    state.write_text(json.dumps({"pdf": sha(pdf_path), "tifs": now}))
+    return changed

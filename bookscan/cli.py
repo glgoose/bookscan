@@ -1,5 +1,6 @@
 """bookscan build <book-dir>: spread JPEGs -> clean single-page PDF with OCR, page labels, outline, links and tags."""
-import argparse, hashlib, json, os, subprocess, sys, shutil, tomllib, urllib.request
+import argparse, hashlib, json, os, subprocess, sys, shutil, time, tomllib, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pikepdf
@@ -8,7 +9,8 @@ from pikepdf import Dictionary
 from . import _rules  # noqa: F401  (puts ~/projects/pdf-tools/lib on sys.path)
 from scansplit import split, raw_files
 from .assemble import assemble
-from .splice import splice
+from .splice import resplice
+from .pagecache import sha
 from .despeckle import clean_tifs
 from .labels import nums, page_labels
 from ocrfix import VERSION as OCRFIX
@@ -60,8 +62,11 @@ def pdfa(path):
     every rule of both standards. Without it, pikepdf's PDF/A check (as ocrmypdf uses it), which knows level b only,
     and no PDF/UA check."""
     if shutil.which("verapdf"):
-        for flavour, name in (("2a", "PDF/A-2A"), ("ua1", "PDF/UA-1")):
-            r = subprocess.run(["verapdf", "--flavour", flavour, "--format", "json", str(path)], capture_output=True, text=True)
+        names = (("2a", "PDF/A-2A"), ("ua1", "PDF/UA-1"))
+        with ThreadPoolExecutor() as ex:
+            runs = list(ex.map(lambda f: subprocess.run(["verapdf", "--flavour", f[0], "--format", "json", str(path)],
+                                                        capture_output=True, text=True), names))
+        for (flavour, name), r in zip(names, runs):
             try:
                 job = json.loads(r.stdout)["report"]["jobs"][0]
                 res = job["validationResult"][0] if isinstance(job["validationResult"], list) else job["validationResult"]
@@ -107,7 +112,21 @@ def digest(*parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
-def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_run=False):
+class Clock:
+    """Seconds per step of a build, printed at the end: says where the time goes before anyone starts speeding it up."""
+    def __init__(self): self.t, self.steps = time.time(), []
+
+    def __call__(self, step):
+        now = time.time(); self.steps.append((step, now - self.t)); self.t = now
+
+    def report(self):
+        print(f"time: {sum(s for _, s in self.steps):.0f} s (" + ", ".join(f"{n} {s:.0f}" for n, s in self.steps if s >= .5) + ")", file=sys.stderr)
+
+
+def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_run=False, draft=False):
+    """draft: build/draft.pdf without averaged letters and without the veraPDF check, to look at while working on a
+    recipe or a rule; build/final.pdf is not touched."""
+    clock = Clock()
     book_dir = Path(book_dir).resolve()
     rf = book_dir / "recipe.toml"
     if not rf.is_file():
@@ -121,6 +140,8 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     out, tif = work / "out", work / "tif"
     frames, state_f = work / "frames.json", work / "state.json"
     raw, ocr, lab, toc, final = (work / n for n in ("raw.pdf", "ocr.pdf", "labelled.pdf", "toc.pdf", "final.pdf"))
+    if draft:
+        final = work / "draft.pdf"
     rawdir = book_dir / sc["raw"]
     stamp = out / "pages.json"
     newest_raw = max(os.path.getmtime(f) for f in raw_files(str(rawdir)))
@@ -148,6 +169,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
                                 bw_median=pf.get("bw_median", True), centre=pf.get("centre", True),
                                 align=pf.get("align", {}), only=only, frames_path=str(frames), reframe=reframe)
     tifs = sorted(str(p) for p in tif.glob("*.tif"))
+    clock("pages")
     # OCR is valid for one frame geometry and one set of OCR inputs (language, models, ocrfix). Not the rest of
     # [book]: metadata is set at the labels step, so a new recipe field must not cost an OCR run.
     tess_key = digest(frames.read_text(), b.get("lang", "nld"), "tessdata_best")
@@ -163,11 +185,12 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
                      *(("llmfix", LLMFIX, LLMFIX_APPLY, llm) if llm else ()))
     state = json.loads(state_f.read_text()) if state_f.exists() else {}
     hocr, hocr_raw = work / "hocr", work / "hocr-raw"   # hocr-raw: tesseract's output before ocrfix
+    chars = work / "chars"   # letter boxes of the same run, for glyphs
+    spliced = work / "splice.json"
     if locked and ocr.exists() and state.get("ocr") == ocr_key:
         nums = {int(Path(t).stem) for t in rendered}
-        tmp = work / "ocr.splice.pdf"
-        changed = splice(ocr, cleaned := clean_tifs(tifs, hocr, work / "tifclean"), tmp)
-        os.replace(tmp, ocr)
+        cleaned = clean_tifs(tifs, hocr, work / "tifclean", r.get("erase", [])); clock("despeckle")
+        changed = resplice(ocr, cleaned, spliced); clock("splice")
         print(f"splice: {len(changed)} pages changed ({len(nums)} re-imaged), OCR kept", file=sys.stderr)
     else:
         if only:
@@ -177,27 +200,35 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
         lang, jobs = b.get("lang", "nld"), os.cpu_count()
         py = Path(shutil.which("ocrmypdf")).read_text(errors="replace").splitlines()[0][2:].strip()
         phase = [py, Path(__file__).with_name("ocrphase.py")]
-        if state.get("tess") == tess_key and hocr.is_dir() and hocr_raw.is_dir():
+        images = sha(*tifs)   # after --reframe the frames can be the same and the page images not
+        if state.get("tess") == tess_key and (locked or state.get("images") == images) and hocr.is_dir() and hocr_raw.is_dir():
             # only ocrfix changed: start again from tesseract's hOCR (about 3 of 8 min on 244 pages)
             for f in hocr_raw.glob("*.hocr"): shutil.copy2(f, hocr / f.name)
             print("ocr: tesseract hOCR reused (frames and language unchanged), ocrfix rerun", file=sys.stderr)
         else:
             run(["img2pdf", "--pillow-limit-break", *tifs, "-o", raw])
             shutil.rmtree(hocr, ignore_errors=True); shutil.rmtree(hocr_raw, ignore_errors=True)
-            run([*phase, "hocr", raw, hocr, lang, jobs])
+            conf = work / "letterboxes"; conf.write_text("hocr_char_boxes 1\n")
+            run([*phase, "hocr", raw, hocr, lang, jobs, *([conf] if glyphs else [])])
+            conf.unlink(); shutil.rmtree(chars, ignore_errors=True)
+            if glyphs:
+                from .glyphs import take_letters
+                take_letters(hocr, chars)
             hocr_raw.mkdir()
             for f in hocr.glob("*_ocr_hocr.hocr"): shutil.copy2(f, hocr_raw / f.name)
             raw.unlink()
+            state_f.write_text(json.dumps({"tess": tess_key, "images": images}))   # now: a failing ocrfix must not cost this run
+            clock("tesseract")
         from ocrfix import correct
         correct(hocr, tifs, lang, jobs, notes)
         if llm:
             from llmfix import proofread
             proofread(hocr, tifs, lang, pages=None, model=llm)
-        run([*phase, "render", hocr, ocr, jobs])
-        tmp = work / "ocr.splice.pdf"
-        splice(ocr, cleaned := clean_tifs(tifs, hocr, work / "tifclean"), tmp)   # despeckle after OCR: OCR words protect footnote numbers
-        os.replace(tmp, ocr)
-        state_f.write_text(json.dumps({"ocr": ocr_key, "tess": tess_key}))
+        clock("ocrfix")
+        run([*phase, "render", hocr, ocr, jobs]); clock("text layer")
+        cleaned = clean_tifs(tifs, hocr, work / "tifclean", r.get("erase", [])); clock("despeckle")   # after OCR: OCR words protect footnote numbers
+        resplice(ocr, cleaned, spliced); clock("splice")
+        state_f.write_text(json.dumps({"ocr": ocr_key, "tess": tess_key, "images": images}))
     labels = page_labels(pf, hocr, len(tifs))
     set_labels(ocr, lab, labels, b)
     toc_auto = False
@@ -225,12 +256,14 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     else:
         add_tags(linked, final, work / "hocr")
     linked.unlink()
-    if glyphs:
+    clock("labels, outline, links, tags")
+    if glyphs and not draft:
         from .glyphs import embed, encode
         lang = b.get("lang", "nld")
         os.environ["TESSDATA_PREFIX"] = str(best_tessdata(lang))
-        embed(final, cleaned, encode(cleaned, grey, K, lang, work / "glyphs"))
-    pdfa(final)
+        embed(final, cleaned, encode(cleaned, grey, K, lang, work / "glyphs", chars)); clock("letters")
+    if not draft:
+        pdfa(final); clock("veraPDF")
     from .check import acceptance
     flagged, _ = acceptance(str(final), str(work))
     if flagged:
@@ -239,6 +272,7 @@ def build(book_dir, only=None, reprocess=False, reframe=False, zotero=None, dry_
     with pikepdf.open(final) as pf_:
         n_pages = len(pf_.pages)
     report(str(final), {1, n_pages} if "cover" in r else ())
+    clock("checks"); clock.report()
     print(final)
     if zotero:
         run((["zotero-replace-pdf"] + (["--dry-run"] if dry_run else []) + [zotero, final]))
@@ -258,6 +292,7 @@ def main():
     bp.add_argument("--reframe", action="store_true", help="recompute frames.json (page geometry) and re-run OCR")
     bp.add_argument("--zotero", metavar="ATT_KEY", help="replace this Zotero PDF attachment by the result (annotations kept)")
     bp.add_argument("--dry-run", action="store_true", help="with --zotero: only show what zotero-replace-pdf would do")
+    bp.add_argument("--draft", action="store_true", help="quick look: write build/draft.pdf without averaged letters and without the veraPDF check; build/final.pdf stays")
     bp.add_argument("--only", help="comma list of spread indexes to re-split and re-image (needs a previous build)")
     dp = sub.add_parser("dpi", help="measure on sample pages which dpi is worth its size (render = \"smooth\")")
     dp.add_argument("book_dir")
@@ -274,7 +309,9 @@ def main():
             report(a.pdf, {1, len(d_.pages)})   # a cover may be in colour
         return
     if a.cmd == "build":
-        build(a.book_dir, {int(x) for x in a.only.split(",")} if a.only else None, a.resplit, a.reframe, a.zotero, a.dry_run)
+        if a.draft and a.zotero:
+            error("--draft is for looking, not for --zotero")
+        build(a.book_dir, {int(x) for x in a.only.split(",")} if a.only else None, a.resplit, a.reframe, a.zotero, a.dry_run, a.draft)
 
 
 if __name__ == "__main__":

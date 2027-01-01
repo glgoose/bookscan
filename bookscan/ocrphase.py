@@ -1,5 +1,5 @@
 """ocrmypdf in two phases, run with ocrmypdf's own interpreter (it is not a dependency of bookscan):
-  ocrphase.py hocr <raw.pdf> <work-dir> <lang> <jobs>
+  ocrphase.py hocr <raw.pdf> <work-dir> <lang> <jobs> [<tesseract config file>]
   ocrphase.py render <work-dir> <out.pdf> <jobs>
 The work dir keeps one hOCR file per page (NNNNNN_ocr_hocr.hocr, boxes in pixels of the page image), which
 bookscan.ocrfix corrects between the phases. The render phase builds its own options: it writes PDF/A-2B with
@@ -14,8 +14,9 @@ from ocrmypdf.api import _hocr_to_ocr_pdf, _pdf_to_hocr
 if __name__ == "__main__":
     if sys.argv[1] == "hocr":
         raw, wd, lang, jobs = sys.argv[2:6]
+        config = {"tesseract_config": sys.argv[6:]} if sys.argv[6:] else {}
         Path(wd).mkdir(parents=True, exist_ok=True)
-        _pdf_to_hocr(Path(raw), Path(wd), language=lang.split("+"), jobs=int(jobs), output_type="pdf")
+        _pdf_to_hocr(Path(raw), Path(wd), language=lang.split("+"), jobs=int(jobs), output_type="pdf", **config)
     elif sys.argv[1] == "render":
         wd, out, jobs = sys.argv[2:5]
         _hocr_to_ocr_pdf(Path(wd), Path(out), optimize=3, jobs=int(jobs), output_type="pdfa-2", pdfa_backend="internal")

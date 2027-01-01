@@ -13,8 +13,30 @@ Spread scans (JPEG) to a clean, OCR'd, outlined single-page PDF, driven by a per
 - `[scan] frame = "column"` (`frame.py`) is for loose photocopied pages of one book: every page gets the same column frame hung from its folio, and pencil in the margins and the facing page go white. It warns when a folio is not found or letters fall outside the column: look at those pages. Pencil that touches letters stays.
 - Note numbers: ocrfix guesses between footnotes and endnotes and counts from 1. State `[ocr] notes = "footnotes"` for an excerpt (its notes start anywhere) and `"none"` when the scan is too small to read them. Why: on klassevol and the NCZ chapters the guess put false numbers on closing quotes, in the text layer ("gevraagd4"). Check `build/hocr/notes.tsv` on every new book.
 - A missing printed page right after the first PDF page makes the folio run start wrong: state it with `[pdf] folios = { "1" = 80 }`.
-- Despeckle keeps a dash-shaped cluster within a text line next to an OCR word, because tesseract often gives a dash no word. Three dashes in jungclas-geert were lost before this rule.
+- Despeckle keeps a dash-shaped cluster within a text line next to an OCR word, because tesseract often gives a dash no word. Why: without this rule three dashes in jungclas-geert go.
 - Despeckle also keeps list bullets and dotted or broken ruled lines. Why: on klassevol it removed bullets and parts of fill-in lines, and nothing in the log showed it. After a change to despeckle, draw every removed cluster in its surroundings and look, the pixel count says nothing.
 - `edge_streaks` (scan-edge shadow lines) keeps a bracket-sized stroke beside a letter. Why: a "]" that ended a line on ncz-HetLeerplanWereldburgerschap p101 was taken for a scan edge. After changing it, render every book with the old and the new rule and look at each difference.
 - A printed contents line that the link step cannot place stops the build. State it in the recipe: `[pdf] contents = { "line as reported" = printed page }`, with 0 for a chapter that is not in the scan.
 - Build books one after another. Two OCR runs at once made Apple Vision refuse a read (ocrfix retries now).
+
+## Working fast
+
+- While adjusting a rule or a recipe, look at the affected pages, not the whole book: `bookscan build <book-dir> --draft` writes `build/draft.pdf` (no averaged letters, no veraPDF) and leaves `final.pdf` alone. Make the full build once, before handing over. Why: in the klassevol session (2027-01-01) most of the tool time was full rebuilds of 5 to 9 minutes for changes on a few pages.
+- For a change in the code, copy about 12 pages of `raw/` with a stripped recipe (no toc, folios, contents, cover) to the scratchpad and build that with the old code (a `git worktree` of HEAD) and the new; compare `tif/`, `tifclean/`, `glyphs/` byte for byte. Copy a built book with `cp -Rp`: new timestamps make it split the scans again.
+- Every build ends with `time: N s (step seconds, ...)`. Read it before optimising anything.
+- Rendering, despeckling and letter reading are cached per page (`pagecache.py`, `build/*.json`), keyed on the page's inputs, its settings and a hash of the source of the modules involved. Changing one of those modules redoes its step for every page; no version number to bump. A new step that works per page uses `PageCache`, and its `source(...)` names every module the result depends on.
+- Before the first delivery, look at what the cleaning removed (see despeckle above), not after the reader finds it.
+- Tesseract runs once: the same run gives the words (`build/hocr-raw`) and the letter boxes (`build/chars`).
+- `ocrfix` needs Apple Vision's accurate mode. When it fails its self-test, no other device, revision or language helps (tried 2027-01-01, only the fast mode still read). It came back by itself within half an hour, with swap nearly full throughout. The tesseract result is kept, so just build again.
+
+## Removing something by hand
+
+`[[erase]]` in the recipe removes a mark that is not print (pencil between two lines), with a comment saying what it is:
+
+```toml
+[[erase]]   # pencil stroke between "heersende" and "waarvan", p. 72
+page = 2                    # PDF page, cover not counted
+box  = [104, 2239, 64, 18]  # x, y, w, h in px at 300 dpi of the rendered page
+```
+
+Only ink wholly inside the box goes, and the build stops when there is none. `cut = true` takes all ink in the box, for a scan edge that runs on outside it (jungclas-geert). Despeckle reports flat strokes between two lines but never removes them: over 995 pages such strokes were real print elsewhere (dashes at a line end, typed underlining).

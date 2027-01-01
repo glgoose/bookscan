@@ -15,6 +15,7 @@ from PIL import Image
 
 from .assemble import edge_streaks
 from ._rules import speck_mask
+from .pagecache import PageCache, source
 
 # tesseract writes title='...', a page that ocrfix rewrote has title="..."
 WORD = re.compile(r"""class=.ocrx_word.[^>]*?title=["'][^>]*?bbox (\d+) (\d+) (\d+) (\d+);?\s*(?:x_wconf (\d+))?[^>]*>(.*?)</span>""", re.S)
@@ -44,8 +45,41 @@ def printed_row(ink, K):
     return ok[rows] & (flat > 0)
 
 
+def strokes(ink, K):
+    """Flat strokes between two lines of text, with almost no ink beside them at their own height: often pencil.
+    Reported, never removed: in other books the same shape is print (a typed underline, a worksheet). Over 995 pages
+    of nine books this names a handful. Boxes (x, y, w, h) at 300 dpi, as [[erase]] takes them."""
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    out, m, r, far = [], int(3 * K), int(200 * K), int(45 * K)
+    for i in np.nonzero((st[:, 2] >= 26 * K) & (st[:, 2] <= 80 * K) & (st[:, 2] >= 5 * st[:, 3]))[0]:
+        x, y, w, h = (int(v) for v in st[i, :4]); y0, y1, x0 = max(y - m, 0), y + h + m, max(x - r, 0)
+        beside = (ink[y0:y1, x0:x + w + r] * (lab[y0:y1, x0:x + w + r] != i)).any(0).mean()
+        above, below = ink[max(0, y - far):y0, x:x + w], ink[y1:y1 + far, x:x + w]
+        if i and beside < .1 and above.any(0).mean() > .3 and below.any(0).mean() > .3:
+            out.append([round(v / K) for v in (x, y, w, h)])
+    return out
+
+
+def erase(ink, boxes, K):
+    """Recipe [[erase]]: the ink pieces that lie wholly inside a box (x, y, w, h at 300 dpi), so a box may touch a letter.
+    With cut = true (5th value) all ink in the box goes, for a scan edge that runs on outside it."""
+    gone = np.zeros(ink.shape, bool)
+    for x, y, w, h, *cut in boxes:
+        x0, y0, x1, y1 = (int(round(v * K)) for v in (x, y, x + w, y + h))
+        if cut and cut[0]:
+            if not ink[y0:y1, x0:x1].any(): raise SystemExit(f"Error: [[erase]] box {[x, y, w, h]}: no ink in it")
+            gone[y0:y1, x0:x1] = ink[y0:y1, x0:x1] > 0; continue
+        _, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+        hit = [i for i in np.unique(lab[y0:y1, x0:x1]) if i and st[i, 0] >= x0 and st[i, 1] >= y0
+               and st[i, 0] + st[i, 2] <= x1 and st[i, 1] + st[i, 3] <= y1]
+        if not hit:
+            raise SystemExit(f"Error: [[erase]] box {[x, y, w, h]}: no separate piece of ink lies wholly inside it")
+        gone |= np.isin(lab, hit)
+    return gone
+
+
 def clean_one(job):
-    tif, hocr_file, out = job
+    tif, hocr_file, out, *wipe = job
     im = Image.open(tif)
     dpi = im.info.get("dpi", (300, 300))[0]
     K = dpi / 300
@@ -76,23 +110,41 @@ def clean_one(job):
         for i, cx in loose:   # a bullet before "..." has no word, but it stands under the others of its list
             if any(abs(cx - c) <= 4 * K for c in columns):
                 rem[lab == i] = False; kept += 1
-    n = int(rem.sum())
+    if wipe and wipe[0]: rem |= erase(ink, wipe[0], K)
+    n = int(rem.sum()); ink[rem] = 0
+    odd = strokes(ink, K)
     if not n:
-        return str(tif), 0, kept
-    ink[rem] = 0
+        return str(tif), 0, kept, odd
     Image.fromarray((1 - ink).astype(np.uint8) * 255).convert("1").save(out, compression="group4", dpi=(dpi, dpi))
-    return str(out), n, kept
+    return str(out), n, kept, odd
 
 
-def clean_tifs(tifs, hocr_dir, outdir):
+def clean_tifs(tifs, hocr_dir, outdir, erased=()):
     """Cleaned copy of every TIFF in `outdir` (an unchanged page keeps its original path). Page N has hOCR file
-    NNNNNN_ocr_hocr.hocr, made from tifs[N-1]. Returns the list of paths in page order."""
+    NNNNNN_ocr_hocr.hocr, made from tifs[N-1]. `erased`: recipe [[erase]], tables with
+    `page` (PDF page, 1-based, without the cover) and `box`. Returns the list of paths in page order."""
     outdir = Path(outdir); outdir.mkdir(exist_ok=True)
-    for f in outdir.glob("*.tif"): f.unlink()   # a page that needs no cleaning now must not keep an older copy
-    jobs = [(t, Path(hocr_dir) / f"{n:06d}_ocr_hocr.hocr", outdir / Path(t).name) for n, t in enumerate(tifs, 1)]
-    with ProcessPoolExecutor() as ex:
-        res = list(ex.map(clean_one, jobs, chunksize=8))
-    pages = sum(1 for _, n, _ in res if n)
-    print(f"despeckle: {sum(n for _, n, _ in res)} px removed on {pages} pages, "
-          f"{sum(k for _, _, k in res)} clusters kept because an OCR word covers them", file=sys.stderr)
-    return [p for p, _, _ in res]
+    jobs = [(t, Path(hocr_dir) / f"{n:06d}_ocr_hocr.hocr", outdir / Path(t).name,
+             [[*e["box"], e.get("cut", False)] for e in erased if e["page"] == n]) for n, t in enumerate(tifs, 1)]
+    if bad := [e["page"] for e in erased if not 1 <= e["page"] <= len(tifs)]:
+        raise SystemExit(f"Error: [[erase]] page {bad}: the book has {len(tifs)} pages")
+    cache = PageCache(f"{outdir}.json", source("bookscan.despeckle", "bookscan.assemble", "scanrules"))
+    keys = [cache.key([j[0], *([j[1]] if j[1].exists() else [])], j[3]) for j in jobs]
+    res = [(str(j[2]) if c[0] else str(j[0]), *c[1:]) if (c := cache.get(j[2].name, k)) else None for j, k in zip(jobs, keys)]
+    todo = [i for i, r in enumerate(res) if r is None]
+    if todo:
+        with ProcessPoolExecutor() as ex:
+            for i, r in zip(todo, ex.map(clean_one, [jobs[i] for i in todo], chunksize=4)):
+                res[i] = r; new = r[0] == str(jobs[i][2])
+                cache.put(jobs[i][2].name, keys[i], [r[0]] if new else [], [new, *r[1:]])
+    cache.save()
+    used = {r[0] for r in res}
+    for f in outdir.glob("*.tif"):   # a page that needs no cleaning now must not keep an older copy
+        if str(f) not in used: f.unlink()
+    pages = sum(1 for _, n, *_ in res if n)
+    print(f"despeckle: {sum(r[1] for r in res)} px removed on {pages} pages, "
+          f"{sum(r[2] for r in res)} clusters kept because an OCR word covers them; "
+          f"{len(todo)} pages read, {len(res) - len(todo)} unchanged", file=sys.stderr)
+    for n, r in enumerate(res, 1):
+        for box in r[3]: print(f"stroke between two lines, pencil? page = {n}, box = {box}; remove it with [[erase]]", file=sys.stderr)
+    return [r[0] for r in res]

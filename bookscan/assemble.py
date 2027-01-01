@@ -8,6 +8,7 @@ import numpy as np, cv2
 from PIL import Image
 from ._rules import speck_mask
 from . import smooth
+from .pagecache import PageCache, source
 from concurrent.futures import ProcessPoolExecutor
 
 FIT_PX = 60  # ink this far outside the frame (px, summed over the four sides): the page is shrunk to fit
@@ -199,6 +200,14 @@ def apply_shift(args):
     return None
 
 
+def render_at(args):
+    """One page at a known shift: render, then move."""
+    job, dx, d = args
+    r = render(job)
+    if dx: apply_shift((job[4], dx, job[7] and (f"{job[7]}/{os.path.basename(job[4])[:-4]}.png", d)))
+    return r
+
+
 def key(p):
     return os.path.basename(p["file"])[:-4]
 
@@ -243,12 +252,22 @@ def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre
     for i, p in enumerate(pages, 1):
         if only and p["spread"] not in only: continue
         jobs.append((p, frame[key(p)], cw, ch, f"{tifdir}/{i:03d}.tif", scale, bw_median, greydir))
-    res = []
-    with ProcessPoolExecutor() as ex:
-        for k, r in enumerate(ex.map(render, jobs, chunksize=4), 1):
-            res.append(r)
-            if k % 25 == 0 or k == len(jobs): print(f"{k}/{len(jobs)}", file=sys.stderr, flush=True)
     tif_key = {f"{tifdir}/{i:03d}.tif": key(p) for i, p in enumerate(pages, 1)}
+    cache = PageCache(tifdir + ".json", source("bookscan.assemble", "bookscan.smooth", "scanrules"))
+    def page_key(job, shift): return cache.key([job[0]["file"]], job[0]["bbox"], *job[1:4], *job[5:7], bool(greydir), shift)
+    def outputs(o): return [o] + ([f"{greydir}/{os.path.basename(o)[:-4]}.png"] if greydir else [])
+    done = {}
+    if locked:   # the shift is known, so a page with unchanged inputs can be kept
+        for j in jobs:
+            if c := cache.get(os.path.basename(j[4]), page_key(j, shifts_by_key[tif_key[j[4]]])): done[j[4]] = (j[4], c[0], None)
+    todo = [j for j in jobs if j[4] not in done]
+    def at(j): dx = shifts_by_key[tif_key[j[4]]]; return j, dx, round(dx / scale)
+    if todo:
+        with ProcessPoolExecutor() as ex:
+            for k, r in enumerate(ex.map(render_at, map(at, todo), chunksize=4) if locked else ex.map(render, todo, chunksize=4), 1):
+                done[r[0]] = r
+                if k % 25 == 0 or k == len(todo): print(f"{k}/{len(todo)}", file=sys.stderr, flush=True)
+    res = [done[j[4]] for j in jobs]
     if locked:
         shifts = {o: shifts_by_key[tif_key[o]] for o, _, _ in res}
     elif centre:
@@ -257,9 +276,14 @@ def assemble(outdir, tifdir, drop=(), scale=1.0, bw_median=True, only=(), centre
         print("shifts (px): " + ", ".join(f"{int(os.path.basename(o)[:3])}:{v:+d}" for o, v in shifts.items() if v != BODY_SHIFT[0]) + f"; body {BODY_SHIFT[0]:+d}", file=sys.stderr)
     else:
         shifts = {o: 0 for o, _, _ in res}
-    with ProcessPoolExecutor() as ex:
-        list(ex.map(apply_shift, [(o, shifts[o], greydir and (f"{greydir}/{os.path.basename(o)[:-4]}.png", round(shifts[o] / scale)))
-                                  for o, _, _ in res if shifts[o]], chunksize=4))
+    if not locked:
+        with ProcessPoolExecutor() as ex:
+            list(ex.map(apply_shift, [(o, shifts[o], greydir and (f"{greydir}/{os.path.basename(o)[:-4]}.png", round(shifts[o] / scale)))
+                                      for o, _, _ in res if shifts[o]], chunksize=4))
+    for j in todo:
+        cache.put(os.path.basename(j[4]), page_key(j, shifts[j[4]]), outputs(j[4]), [done[j[4]][1]])
+    cache.save(keep_old=bool(only))
+    if locked: print(f"render: {len(todo)} pages made, {len(jobs) - len(todo)} unchanged", file=sys.stderr)
     if not locked and frames_path:
         by_key = {tif_key[o]: v for o, v in shifts.items()}
         F = {"canvas": [cw, ch], "settings": settings,
